@@ -46,8 +46,8 @@ import java.util.concurrent.TimeoutException;
 public final class QuickJsPluginRuntime implements PluginRuntime {
 
     private static final String TAG = "plugin-js";
-    /** 单次脚本调用超时。超时即作废会话，避免死循环持续占用执行器。 */
-    private static final long CALL_TIMEOUT_MS = 5_000L;
+    /** 单次脚本调用超时（10 秒，v626 起由 5 秒放宽：豆瓣多面板插件要 6~7 秒）。超时即作废会话，避免死循环持续占用执行器。 */
+    private static final long CALL_TIMEOUT_MS = 10_000L;
     /** 装载期（脚本顶层）发起的请求在审计里的触发者标记，与 {@code PluginHost} 的失败归因同名。 */
     private static final String TRIGGER_INIT = "runtime.init";
 

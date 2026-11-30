@@ -152,7 +152,7 @@ App **不再内置任何面板/联网插件**，本目录下只剩一个示例�
 - `action` 处理器必须**同步返回字符串**。返回 `undefined` / `null` / 非字符串时面板是空的，且不会报错。
 - 返回的 HTML 必须自包含：不保证能加载外部资源，样式请内联在 `<style>` 里，图片不要指望 `<img src="http...">`。
 - 面板内容是插件自己拼的，**但里面的第三方文本不可信**：用户名、评论正文这类东西必须 HTML 转义后再拼进去，否则一段 `<script>` 就能在宿主面板里执行。
-- 抓取慢不会卡住控制条：`action` 在宿主的后台线程执行，面板先打开再等 HTML。但**一次 `action` 只有 5 秒**（宿主的硬上限，见 §7），超时不是"这次失败"而是把整个插件判成故障并禁用，脚本必须自己按时间预算收工。
+- 抓取慢不会卡住控制条：`action` 在宿主的后台线程执行，面板先打开再等 HTML。但**一次 `action` 只有 10 秒**（宿主的硬上限，见 §7），超时不是"这次失败"而是把整个插件判成故障并禁用，脚本必须自己按时间预算收工。
 - **面板里的 JS 回不到插件。** 宿主只用 `loadDataWithBaseURL` 灌 HTML，没有 `addJavascriptInterface`，WebView 内部没有任何通道能再调 `webhtv`。所以"滚动到底加载更多"只能做成**数据在 `action` 里一次取全、滚动只切换显隐**（示例见 `douban/douban.js` 的 `.card.off` 与 `revealScript`）。面板内的 JS 仍然可以自由操作 DOM——它只是不能发请求。
 
 ### 5.1 action payload
@@ -211,7 +211,7 @@ var res = webhtv.request('GET', 'https://m.douban.com/rexxar/api/v2/movie/1/comm
 - 方法仅限 GET / POST / PUT / PATCH / DELETE / HEAD。
 - 响应体截断到 512 KiB，请求体上限 256 KiB。
 - 超时取清单 `runtime.timeout`（1..60 秒），这是**单个 HTTP 请求**的上限。
-- 它与一次 `action` 的总预算是两件事：宿主给脚本单次调用只留 **5 秒**（`QuickJsPluginRuntime.CALL_TIMEOUT_MS`），
+- 它与一次 `action` 的总预算是两件事：宿主给脚本单次调用只留 **10 秒**（`QuickJsPluginRuntime.CALL_TIMEOUT_MS`），
   超时后插件被 quarantine（此后点 chip 毫无反应，直到重新装载）。因此一次性发多个请求的脚本必须自己限定
   "最晚什么时候还能再发一个请求"，示例见 `douban/douban.js` 的 `LATEST_REQUEST_AT_MS` 与 `canRequest()`。
 - **返回对象而不是抛异常**：失败也是 `{status:0, error:'...'}`，脚本无需 try/catch。

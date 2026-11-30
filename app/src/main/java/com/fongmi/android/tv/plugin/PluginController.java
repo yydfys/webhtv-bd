@@ -49,7 +49,7 @@ public final class PluginController {
      * 正在跑的 panel 动作，键是 {@code pluginId + '\0' + action}。
      *
      * <p>存在的唯一理由是抑制连点：面板槽位在动作发起时就把壳弹出来，若用户以为自己没点中
-     * 而继续点，第二次点击会再开一个面板、再跑一遍插件（最长 5 秒的 JS 调用）。登记发生在
+     * 而继续点，第二次点击会再开一个面板、再跑一遍插件（最长 10 秒的 JS 调用）。登记发生在
      * **派发之前**，归还发生在同一次派发出的任务的 {@code finally} 里，所以它是「进行中」
      * 而不是「已点过」的集合；非 panel 槽位不参与（它们的产物是即时 Toast，没有壳可叠）。
      */
@@ -72,8 +72,8 @@ public final class PluginController {
     /**
      * 槽位点击 → 插件动作。
      *
-     * <p><b>必须离开主线程。</b>插件动作会走 JS 运行时，那是一个带 5 秒超时的阻塞调用
-     * （{@code QuickJsPluginRuntime.CALL_TIMEOUT_MS}）。直接在主线程调，最长会把界面冻住 5 秒，
+     * <p><b>必须离开主线程。</b>插件动作会走 JS 运行时，那是一个带 10 秒超时的阻塞调用
+     * （{@code QuickJsPluginRuntime.CALL_TIMEOUT_MS}）。直接在主线程调，最长会把界面冻住 10 秒，
      * 这与"插件不能拖累宿主"的前提直接冲突。
      *
      * <p><b>结果怎么呈现由槽位声明决定</b>（见 {@link #routeSlotResult}）：{@code panel} 槽位
@@ -91,7 +91,7 @@ public final class PluginController {
         if (panel && !pending.add(key)) return;
         String activityName = activity == null ? "" : activity.getClass().getSimpleName();
         String payload = buildActionPayload(pluginId, activityName);
-        // 面板槽位先把壳弹出来并显示加载中，再让插件在后台跑：插件单次调用最长 5 秒，
+        // 面板槽位先把壳弹出来并显示加载中，再让插件在后台跑：插件单次调用最长 10 秒，
         // 这段空白里若什么都不显示，用户会以为没点上而连点，进而叠出多个面板。
         String token = panel ? showLoadingPanel(activity, slot) : null;
         // panel 判定与标题在这里就定下来，随 token 一起交给结果侧：worker 回来时插件可能已被卸载、

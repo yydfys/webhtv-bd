@@ -1,6 +1,6 @@
 {
   "note": "本地补丁清单（相对上游的修复）。同步上游后必须逐条存在；缺一条即视为修复被覆盖，构建脚本会直接失败。每版发完请把新标记追加到这里。",
-  "updated": "2026-11-28",
+  "updated": "2026-11-30",
   "entries": [
     {
       "version": "v606",
@@ -354,6 +354,17 @@
         },
         {
           "text": "plugin_panel_height",
+          "min": 1
+        }
+      ]
+    },
+    {
+      "version": "v626",
+      "file": "app/src/main/java/com/fongmi/android/tv/plugin/QuickJsPluginRuntime.java",
+      "desc": "插件单次调用超时 5s → 10s（豆瓣多面板插件需 6~7s）",
+      "markers": [
+        {
+          "text": "CALL_TIMEOUT_MS = 10_000L",
           "min": 1
         }
       ]

@@ -82,7 +82,7 @@ import java.util.concurrent.Executors;
  * 插件管理整页：列出已导入插件、逐条启停、整包导入与删除。
  *
  * <p><b>为什么全部后台工作跑在单线程执行器上。</b>{@link PluginBootstrap#installAndReloadQuietly()}
- * 是阻塞调用（QuickJS 初始化最长 5 秒），而 {@code PluginController.reload} 不是可重入的：
+ * 是阻塞调用（QuickJS 初始化最长 10 秒），而 {@code PluginController.reload} 不是可重入的：
  * 连点开关、导入、删除如果各投一个后台任务，就会有两个 reload 同时改同一份运行时表。
  * 单线程队列把"装载"天然串行化，比加锁更简单，也不会阻塞主线程。
  *

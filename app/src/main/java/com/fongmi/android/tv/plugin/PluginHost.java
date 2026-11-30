@@ -153,7 +153,7 @@ public final class PluginHost implements PluginEventBus.Listener {
             return;
         }
         // 主线程只排队：playback.playing/state 这些事件是从 Player.Listener 同步发出来的，
-        // 在这里等脚本就是让每次播放/暂停/seek 都握着主线程最多 5 秒。排队之后"事件发生"与
+        // 在这里等脚本就是让每次播放/暂停/seek 都握着主线程最多 10 秒。排队之后"事件发生"与
         // "脚本看到事件"解耦，代价是插件晚一个轮次才知道状态变了，收益是界面永远不被拖住。
         ExecutorService target = events();
         if (target == null) return;
