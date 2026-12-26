@@ -783,7 +783,7 @@ public class AudioActivity extends PlaybackActivity {
         keep.setVodName(getTitleText());
         keep.setSiteName(getSiteNameText());
         keep.setCreateTime(System.currentTimeMillis());
-        keep.save();
+        keep.saveWithProgress(null);
     }
 
     private void updateKeep() {
@@ -798,7 +798,7 @@ public class AudioActivity extends PlaybackActivity {
             Keep keep = findAudioKeep(playbackKey, siteKey, vodId);
             if (keep == null) return;
             if (!playbackKey.equals(keep.getKey())) {
-                keep.delete();
+                keep.deleteForRekey();
                 keep.setKey(playbackKey);
             }
             keep.setCid(VodConfig.getCid());

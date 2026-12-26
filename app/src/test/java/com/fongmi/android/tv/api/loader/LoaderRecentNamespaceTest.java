@@ -8,10 +8,9 @@ import com.github.catvod.crawler.Spider;
 
 import org.junit.Test;
 
-import java.lang.reflect.Field;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * {@code ?do=js} / {@code ?do=py} 子路由的 **真实行为** 覆盖。
@@ -22,22 +21,18 @@ import java.util.concurrent.ConcurrentHashMap;
  * 也必须是槽位键；否则桥接配置（非激活配置）的脚本请求要么查不到自己（proxy 返回 null →
  * HTTP INVALID_RESPONSE），要么命中激活配置里同名站源的实例（B2 同类串源）。
  *
- * <p>这里断言的是真实代码路径，不是源码字符串：预置的 fake Spider 放进真实 {@code spiders} 表，
- * 调用真实的 {@code setRecent(namespace, key)} 与真实的 {@code proxy(params)}，断言取回的正是
- * 该 fake。{@code JsLoader}/{@code PyLoader} 的构造器会初始化 QuickJS / 启动 Python，纯 JVM 单测
- * 不能执行它，所以实例用 {@code sun.misc.Unsafe.allocateInstance} 分配（不跑构造器），
- * 只有 {@code spiders} 表与 {@code recent} 两个字段是测试写入的，被测代码本身没有任何替身。
+ * <p>只替换脚本工厂，避免启动 QuickJS / Python。按 active、alpha、beta 的顺序调用真实的
+ * {@code getSpider}，除了命名空间外所有参数相同，再通过 {@code setRecent} 和 {@code proxy}
+ * 验证无标签请求命中的实例。
  */
 public class LoaderRecentNamespaceTest {
 
     @Test
     public void jsProxyResolvesRecentToTheNamespacedSlot() throws Exception {
-        JsLoader loader = allocate(JsLoader.class);
-        ConcurrentHashMap<String, Spider> spiders = seedSpiders(loader, JsLoader.class);
-
-        spiders.put(BaseLoader.slot("", "same"), fake("active"));
-        spiders.put(BaseLoader.slot("cfgAlpha", "same"), fake("alpha"));
-        spiders.put(BaseLoader.slot("cfgBeta", "same"), fake("beta"));
+        JsLoader loader = jsLoader();
+        loader.getSpider("", "same", "same.js", "{}", "");
+        loader.getSpider("cfgAlpha", "same", "same.js", "{}", "");
+        loader.getSpider("cfgBeta", "same", "same.js", "{}", "");
 
         // 桥接配置 cfgAlpha 的 ?do=js：必须命中自己的槽位。
         loader.setRecent("cfgAlpha", "same");
@@ -54,12 +49,10 @@ public class LoaderRecentNamespaceTest {
 
     @Test
     public void pyProxyResolvesRecentToTheNamespacedSlot() throws Exception {
-        PyLoader loader = allocate(PyLoader.class);
-        ConcurrentHashMap<String, Spider> spiders = seedSpiders(loader, PyLoader.class);
-
-        spiders.put(BaseLoader.slot("", "same"), fake("active"));
-        spiders.put(BaseLoader.slot("cfgAlpha", "same"), fake("alpha"));
-        spiders.put(BaseLoader.slot("cfgBeta", "same"), fake("beta"));
+        PyLoader loader = pyLoader();
+        loader.getSpider("", "same", "same.py", "{}");
+        loader.getSpider("cfgAlpha", "same", "same.py", "{}");
+        loader.getSpider("cfgBeta", "same", "same.py", "{}");
 
         loader.setRecent("cfgAlpha", "same");
         assertEquals("桥接配置的 ?do=py 必须命中自己的槽位，不能命中激活配置的同名站源", "alpha", proxy(loader));
@@ -81,10 +74,8 @@ public class LoaderRecentNamespaceTest {
      */
     @Test
     public void jsProxyReturnsNullWhenRecentBelongsToAnotherNamespace() throws Exception {
-        JsLoader loader = allocate(JsLoader.class);
-        ConcurrentHashMap<String, Spider> spiders = seedSpiders(loader, JsLoader.class);
-
-        spiders.put(BaseLoader.slot("", "same"), fake("active"));
+        JsLoader loader = jsLoader();
+        loader.getSpider("", "same", "same.js", "{}", "");
         loader.setRecent("cfgBeta", "same");
 
         assertNull("recent 属于另一条配置时必须落空；命中激活配置的实例即为串源", loader.proxy(params()));
@@ -94,10 +85,8 @@ public class LoaderRecentNamespaceTest {
 
     @Test
     public void pyProxyReturnsNullWhenRecentBelongsToAnotherNamespace() throws Exception {
-        PyLoader loader = allocate(PyLoader.class);
-        ConcurrentHashMap<String, Spider> spiders = seedSpiders(loader, PyLoader.class);
-
-        spiders.put(BaseLoader.slot("", "same"), fake("active"));
+        PyLoader loader = pyLoader();
+        loader.getSpider("", "same", "same.py", "{}");
         loader.setRecent("cfgBeta", "same");
 
         assertNull("recent 属于另一条配置时必须落空；命中激活配置的实例即为串源", loader.proxy(params()));
@@ -127,30 +116,23 @@ public class LoaderRecentNamespaceTest {
         return ((PyLoader) loader).proxy(params)[0];
     }
 
-    @SuppressWarnings("unchecked")
-    private static ConcurrentHashMap<String, Spider> seedSpiders(Object loader, Class<?> type) throws Exception {
-        ConcurrentHashMap<String, Spider> spiders = new ConcurrentHashMap<>();
-        set(type, loader, "spiders", spiders);
-        return spiders;
+    private static JsLoader jsLoader() {
+        var tags = List.of("active", "alpha", "beta").iterator();
+        return new JsLoader(null) {
+            @Override
+            protected Spider createSpider(String key, String api, String ext, String jar) {
+                return fake(tags.next());
+            }
+        };
     }
 
-    private static void set(Class<?> type, Object target, String name, Object value) throws Exception {
-        Field field = type.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(target, value);
-    }
-
-    /**
-     * 分配实例但不执行构造器：{@code JsLoader}/{@code PyLoader} 的构造器会
-     * {@code QuickJSLoader.init()} / {@code Python.start(...)}，在纯 JVM 单测里必然失败。
-     * 用反射按名取 {@code sun.misc.Unsafe}，避免编译期依赖 JDK 内部类型。
-     */
-    @SuppressWarnings("unchecked")
-    private static <T> T allocate(Class<T> type) throws Exception {
-        Class<?> unsafeType = Class.forName("sun.misc.Unsafe");
-        Field field = unsafeType.getDeclaredField("theUnsafe");
-        field.setAccessible(true);
-        Object unsafe = field.get(null);
-        return (T) unsafeType.getMethod("allocateInstance", Class.class).invoke(unsafe, type);
+    private static PyLoader pyLoader() {
+        var tags = List.of("active", "alpha", "beta").iterator();
+        return new PyLoader(null) {
+            @Override
+            protected Spider createSpider(String key, String api, String ext) {
+                return fake(tags.next());
+            }
+        };
     }
 }

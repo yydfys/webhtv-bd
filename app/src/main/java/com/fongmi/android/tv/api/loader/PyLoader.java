@@ -1,8 +1,6 @@
 package com.fongmi.android.tv.api.loader;
 
-import android.text.TextUtils;
-
-import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.setting.PreloadSetting;
 import com.fongmi.chaquo.Loader;
 import com.github.catvod.crawler.Spider;
 import com.github.catvod.crawler.SpiderDebug;
@@ -14,23 +12,32 @@ public class PyLoader {
 
     private static final String PY_TAG = "python-spider";
 
-    private final ConcurrentHashMap<String, Spider> spiders;
+    private final BaseLoader.ScriptSpiders spiders = new BaseLoader.ScriptSpiders("py", com.fongmi.chaquo.Spider.class);
     private final Loader loader;
-    private volatile String recent;
+    private record Revision(Spider spider, String digest) {}
+    private final ConcurrentHashMap<SpiderCache.Key, Revision> revisions = new ConcurrentHashMap<>();
 
     public PyLoader() {
-        spiders = new ConcurrentHashMap<>();
-        loader = new Loader();
+        this(new Loader());
     }
 
-    public void clear() {
-        try {
-            SpiderCleanup.destroy("py-loader", spiders);
-        } finally {
-            spiders.clear();
-            recent = null;
-        }
+    PyLoader(Loader loader) {
+        this.loader = loader;
     }
+
+    PyLoader successor() {
+        return new PyLoader(loader);
+    }
+
+    Runnable retire() {
+        Runnable cleanup = spiders.retire();
+        revisions.clear();
+        return cleanup;
+    }
+
+    Runnable clearNowAndReturnCleanup() { return retire(); }
+
+    public void clear() { retire().run(); }
 
     public void setRecent(String recent) {
         setRecent("", recent);
@@ -42,12 +49,16 @@ public class PyLoader {
      * 所以 recent 也必须是槽位键，否则桥接配置的 ?do=py 查不到自己或命中激活配置的同名站源。
      */
     public void setRecent(String namespace, String key) {
-        this.recent = BaseLoader.slot(namespace, key);
+        spiders.setRecent(BaseLoader.slot(namespace, key));
     }
 
     /** 缓存键可能带命名空间前缀；对外的"活动插件"仍按脚本自己的 key 报告。 */
     public java.util.Set<String> activeKeys() {
-        return com.fongmi.android.tv.api.loader.BaseLoader.baseKeys(spiders.keySet());
+        return BaseLoader.baseKeys(spiders.activeKeys());
+    }
+
+    private SpiderCache.Key identity(String key, String api, String ext) {
+        return new SpiderCache.Key(key, api, normalizeExt(ext), null);
     }
 
     public Spider getSpider(String key, String api, String ext) {
@@ -59,29 +70,50 @@ public class PyLoader {
      * 否则 A、B 两个配置的同名站点会互相串源。空命名空间等于原来的行为。
      */
     public Spider getSpider(String namespace, String key, String api, String ext) {
-        return SpiderInit.load(spiders, BaseLoader.slot(namespace, key),
-                () -> loader.spider(api), spider -> {
-                spider.siteKey = key;
-                spider.init(App.get(), normalizeExt(ext));
-                }, e -> {
-                // A failed bridge init is otherwise hard to attribute: SpiderNull then
-                // returns "" for every method, so home/category/search just render empty.
-                // Record it under the python-spider tag (already routed to the NETWORK
-                // category) and name the callable that failed, because the stack alone
-                // does not tell whether it was init(), getDependence() or the import.
-                SpiderDebug.log(PY_TAG, "init failed key=%s api=%s error=%s:%s", key, api, e.getClass().getName(), e.getMessage());
-                SpiderDebug.log(PY_TAG, e);
-                // SpiderDebug.log() is gated on DebugLogStore.acceptsTag(), which is false
-                // whenever 调试日志 is off (the default).  Relying on it alone would make a
-                // failed init invisible in Logcat even though this catch is the only place
-                // that explains an all-empty site.  Keep the unconditional channel too, as
-                // the sibling JsLoader does for its own init failure.
-                e.printStackTrace();
-                });
+        String slot = BaseLoader.slot(namespace, key);
+        SpiderCache.Key identity = identity(slot, api, ext);
+        return spiders.get(identity, key, () -> createSpider(key, api, identity.ext()), e -> {
+            SpiderDebug.log(PY_TAG, "init failed key=%s api=%s error=%s:%s", key, api, e.getClass().getName(), e.getMessage());
+            SpiderDebug.log(PY_TAG, e);
+            // Structured diagnostics are opt-in; always preserve the Logcat failure.
+            e.printStackTrace();
+        });
+    }
+
+    protected Spider createSpider(String key, String api, String ext) throws Exception {
+        return loader.spider(api, PreloadSetting.isNextEpisodePreload());
+    }
+
+    byte[] verifiedPreloadScript(String key, String api, String ext) {
+        SpiderCache.Key identity = identity(key, api, ext);
+        Spider active = spiders.getIfPresent(identity);
+        if (!(active instanceof com.fongmi.chaquo.Spider python)) return null;
+        byte[] script = loader.verifiedPreloadScript(python, api);
+        Revision revision = script == null ? null : new Revision(active, digest(script));
+        if (!spiders.ifActive(identity, active, () -> {
+            if (revision == null) revisions.remove(identity);
+            else revisions.put(identity, revision);
+        })) return null;
+        return script;
+    }
+
+    String currentPreloadRevision(String key, String api, String ext) {
+        SpiderCache.Key identity = identity(key, api, ext);
+        Revision revision = revisions.get(identity);
+        return revision != null && revision.spider() == spiders.getIfPresent(identity) ? revision.digest() : null;
+    }
+
+    static String digest(byte[] bytes) {
+        try {
+            byte[] hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
+            StringBuilder hex = new StringBuilder(hash.length * 2);
+            for (byte value : hash) hex.append(String.format(java.util.Locale.ROOT, "%02x", value & 255));
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException unavailable) { return null; }
     }
 
     private String normalizeExt(String ext) {
-        String value = TextUtils.isEmpty(ext) ? "" : ext.trim();
+        String value = ext == null ? "" : ext.trim();
         // Many live Python spiders treat ext as an option object and call .get().
         // TV-style configs commonly express an empty extension as [], which would
         // otherwise deserialize to a list and crash those spiders during init.
@@ -89,8 +121,6 @@ public class PyLoader {
     }
 
     public Object[] proxy(Map<String, String> params) throws Exception {
-        if (recent == null) return null;
-        Spider spider = spiders.get(recent);
-        return spider != null ? spider.proxy(params) : null;
+        return spiders.proxy(params);
     }
 }

@@ -31,6 +31,9 @@
             android:layout_height="wrap_content"
             android:focusable="true"
             android:focusableInTouchMode="true"
+            android:nextFocusLeft="@id/reset"
+            android:nextFocusRight="@id/reset"
+            android:nextFocusUp="@id/reset"
             android:nextFocusDown="@id/tabAppearance"
             android:text="@string/danmaku_reset"
             android:textColor="?attr/webhtvColorOnWallpaper" />
@@ -54,7 +57,12 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:focusable="true"
-            android:text="@string/danmaku_section_display" />
+            android:focusableInTouchMode="true"
+            android:nextFocusDown="@id/textBoldSwitch"
+            android:nextFocusLeft="@id/tabAppearance"
+            android:nextFocusRight="@id/tabTiming"
+            android:nextFocusUp="@id/reset"
+            android:text="@string/danmaku_section_appearance" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/tabTiming"
@@ -63,14 +71,50 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusDown="@id/timeOffsetSlider"
+            android:nextFocusLeft="@id/tabAppearance"
+            android:nextFocusRight="@id/tabDensity"
+            android:nextFocusUp="@id/reset"
             android:text="@string/danmaku_section_timing" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/tabDensity"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusDown="@id/maxOnScreenSlider"
+            android:nextFocusLeft="@id/tabTiming"
+            android:nextFocusRight="@id/tabDisplay"
+            android:nextFocusUp="@id/reset"
+            android:text="@string/danmaku_section_density" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/tabDisplay"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusDown="@id/showScrollSwitch"
+            android:nextFocusLeft="@id/tabDensity"
+            android:nextFocusRight="@id/tabDisplay"
+            android:nextFocusUp="@id/reset"
+            android:text="@string/danmaku_section_display" />
 
     </com.google.android.material.button.MaterialButtonToggleGroup>
 
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:descendantFocusability="afterDescendants"
         android:fillViewport="true"
+        android:focusable="false"
+        android:focusableInTouchMode="false"
         android:overScrollMode="never">
 
         <androidx.appcompat.widget.LinearLayoutCompat
@@ -89,6 +133,20 @@
             <include
                 android:id="@+id/timing"
                 layout="@layout/view_danmaku_timing"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+
+            <include
+                android:id="@+id/density"
+                layout="@layout/view_danmaku_density"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+
+            <include
+                android:id="@+id/display"
+                layout="@layout/view_danmaku_display"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:visibility="gone" />

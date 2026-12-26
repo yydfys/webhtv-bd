@@ -1,9 +1,8 @@
 package com.fongmi.android.tv.bean;
 
-import android.text.TextUtils;
-
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.room.ColumnInfo;
 import androidx.room.Entity;
 import androidx.room.Ignore;
 import androidx.room.Index;
@@ -11,6 +10,7 @@ import androidx.room.PrimaryKey;
 
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.db.AppDatabase;
+import com.fongmi.android.tv.db.dao.ConfigDao;
 import com.fongmi.android.tv.playback.PlaybackConfigIdentity;
 import com.github.catvod.utils.Prefers;
 import com.google.gson.annotations.SerializedName;
@@ -19,6 +19,7 @@ import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.UUID;
 
@@ -54,6 +55,12 @@ public class Config {
     private String home;
     @SerializedName("parse")
     private String parse;
+    @ColumnInfo(defaultValue = "''")
+    @SerializedName("syncIdentity")
+    private String syncIdentity = UUID.randomUUID().toString();
+    @ColumnInfo(defaultValue = "'[]'")
+    @SerializedName("syncAddressAliasesJson")
+    private String syncAddressAliasesJson = "[]";
 
     @Ignore
     @SerializedName("notice")
@@ -61,6 +68,8 @@ public class Config {
     @Ignore
     @SerializedName("danmaku")
     private String danmaku;
+    @Ignore
+    private transient Service service;
 
     public static List<Config> arrayFrom(String str) {
         Type listType = TypeToken.getParameterized(List.class, Config.class).getType();
@@ -115,9 +124,10 @@ public class Config {
      */
     private static Config lastActive(int type) {
         String url = Prefers.getString("config_" + type);
-        if (!TextUtils.isEmpty(url)) {
+        if (!isEmptyText(url)) {
             Config item = AppDatabase.get().getConfigDao().find(url, type);
-            if (item != null) return item;
+            // A PC subscription candidate is visible in the source list but stays non-active until a user selects it.
+            if (item != null && !(type == 0 && item.getTime() == ConfigDao.PC_CANDIDATE_TIME)) return item;
         }
         return AppDatabase.get().getConfigDao().findOne(type);
     }
@@ -186,7 +196,55 @@ public class Config {
     }
 
     public void setUrl(String url) {
+        if (!isEmptyText(this.url) && !this.url.equals(url)) addSyncAddressAlias(this.url);
         this.url = url;
+        ensureSyncIdentity();
+    }
+
+    public String getSyncIdentity() {
+        ensureSyncIdentity();
+        return syncIdentity;
+    }
+
+    public void setSyncIdentity(String value) {
+        syncIdentity = isEmptyText(value) ? UUID.randomUUID().toString() : value;
+    }
+
+    public List<String> getSyncAddressAliases() {
+        LinkedHashSet<String> aliases = new LinkedHashSet<>();
+        try {
+            java.lang.reflect.Type type = TypeToken.getParameterized(List.class, String.class).getType();
+            List<String> stored = App.gson().fromJson(syncAddressAliasesJson, type);
+            if (stored != null) for (String alias : stored) if (!isEmptyText(alias)) aliases.add(alias);
+        } catch (Exception ignored) { }
+        return new ArrayList<>(aliases);
+    }
+
+    public String getSyncAddressAliasesJson() {
+        return syncAddressAliasesJson;
+    }
+
+    public void setSyncAddressAliasesJson(String value) {
+        syncAddressAliasesJson = value;
+    }
+
+    public Config addSyncAddressAliases(List<String> values) {
+        LinkedHashSet<String> aliases = new LinkedHashSet<>(getSyncAddressAliases());
+        if (values != null) for (String value : values) if (!isEmptyText(value)) aliases.add(value);
+        syncAddressAliasesJson = App.gson().toJson(aliases);
+        return this;
+    }
+
+    private void addSyncAddressAlias(String value) {
+        if (!isEmptyText(value)) addSyncAddressAliases(Collections.singletonList(value));
+    }
+
+    private void ensureSyncIdentity() {
+        if (isEmptyText(syncIdentity)) syncIdentity = UUID.randomUUID().toString();
+    }
+
+    private static boolean isEmptyText(String value) {
+        return value == null || value.isEmpty();
     }
 
     public List<String> getUrls() {
@@ -223,13 +281,13 @@ public class Config {
         List<String> result = getUrls();
         result.remove(oldUrl);
         result.remove(newUrl);
-        if (!TextUtils.isEmpty(newUrl)) result.add(0, newUrl.trim());
+        if (!isEmptyText(newUrl)) result.add(0, newUrl.trim());
         return urls(result);
     }
 
     private static void addUrl(List<String> urls, String value) {
         value = value == null ? "" : value.trim();
-        if (!TextUtils.isEmpty(value) && !urls.contains(value)) urls.add(value);
+        if (!isEmptyText(value) && !urls.contains(value)) urls.add(value);
     }
 
     public String getInterfaceKey() {
@@ -294,7 +352,7 @@ public class Config {
     }
 
     public String getIdentityResolutionState() {
-        return TextUtils.isEmpty(identityResolutionState) ? "unresolved" : identityResolutionState;
+        return isEmptyText(identityResolutionState) ? "unresolved" : identityResolutionState;
     }
 
     public void setIdentityResolutionState(String value) {
@@ -328,11 +386,11 @@ public class Config {
 
     private static void addUnique(List<String> values, String value) {
         value = value == null ? "" : value.trim();
-        if (!TextUtils.isEmpty(value) && !values.contains(value)) values.add(value);
+        if (!isEmptyText(value) && !values.contains(value)) values.add(value);
     }
 
     public String ensureInterfaceKey() {
-        if (TextUtils.isEmpty(interfaceKey)) interfaceKey = UUID.randomUUID().toString();
+        if (isEmptyText(interfaceKey)) interfaceKey = UUID.randomUUID().toString();
         return interfaceKey;
     }
 
@@ -400,6 +458,14 @@ public class Config {
         this.danmaku = danmaku;
     }
 
+    public Service getService() {
+        return service == null ? Service.EMPTY : service;
+    }
+
+    public void setService(Service service) {
+        this.service = service;
+    }
+
     public Config type(int type) {
         setType(type);
         return this;
@@ -407,14 +473,14 @@ public class Config {
 
     public Config url(String url) {
         String oldUrl = getUrl();
-        if (!TextUtils.isEmpty(oldUrl) && !TextUtils.equals(oldUrl, url)) return replaceUrl(oldUrl, url);
+        if (!isEmptyText(oldUrl) && !oldUrl.equals(url)) return replaceUrl(oldUrl, url);
         setUrl(url);
-        if (!TextUtils.isEmpty(url) && TextUtils.isEmpty(urlsJson)) urlsJson = App.gson().toJson(Collections.singletonList(url));
+        if (!isEmptyText(url) && isEmptyText(urlsJson)) urlsJson = App.gson().toJson(Collections.singletonList(url));
         return this;
     }
 
     public Config interfaceKey(String interfaceKey) {
-        if (!TextUtils.isEmpty(interfaceKey)) setInterfaceKey(interfaceKey.trim());
+        if (!isEmptyText(interfaceKey)) setInterfaceKey(interfaceKey.trim());
         return this;
     }
 
@@ -434,12 +500,12 @@ public class Config {
     }
 
     public boolean isEmpty() {
-        return TextUtils.isEmpty(getUrl());
+        return isEmptyText(getUrl());
     }
 
     public String getDesc() {
-        if (!TextUtils.isEmpty(getName())) return getName();
-        if (!TextUtils.isEmpty(getUrl())) return getUrl();
+        if (!isEmptyText(getName())) return getName();
+        if (!isEmptyText(getUrl())) return getUrl();
         return "";
     }
 
@@ -452,7 +518,8 @@ public class Config {
         if (isEmpty()) return this;
         ensureInterfaceKey();
         rememberAddressAliases(getUrls());
-        if (TextUtils.isEmpty(identityResolutionState)) identityResolutionState = "unresolved";
+        ensureSyncIdentity();
+        if (isEmptyText(identityResolutionState)) identityResolutionState = "unresolved";
         setId(Math.toIntExact(AppDatabase.get().getConfigDao().insert(this)));
         PlaybackConfigIdentity.invalidateAll();
         invalidateCatalog();
@@ -463,7 +530,8 @@ public class Config {
         if (isEmpty()) return this;
         ensureInterfaceKey();
         rememberAddressAliases(getUrls());
-        if (TextUtils.isEmpty(identityResolutionState)) identityResolutionState = "unresolved";
+        ensureSyncIdentity();
+        if (isEmptyText(identityResolutionState)) identityResolutionState = "unresolved";
         AppDatabase.get().getConfigDao().insertOrUpdate(this);
         PlaybackConfigIdentity.invalidateAll();
         invalidateCatalog();
@@ -479,8 +547,6 @@ public class Config {
 
     public void delete() {
         AppDatabase.get().getConfigDao().delete(getUrl(), getType());
-        History.delete(getId());
-        Keep.delete(getId());
         PlaybackConfigIdentity.invalidateAll();
         invalidateCatalog();
     }

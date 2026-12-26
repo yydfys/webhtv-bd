@@ -2,6 +2,8 @@ package com.fongmi.android.tv;
 
 import android.app.Activity;
 import android.app.Application;
+
+import com.fongmi.android.tv.playback.vod.isolation.VodResolveService;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -10,6 +12,7 @@ import android.content.res.Resources;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -19,6 +22,7 @@ import com.fongmi.android.tv.bean.Device;
 import com.fongmi.android.tv.server.Server;
 import com.fongmi.android.tv.server.proxy.MultiThreadProxy;
 import com.fongmi.android.tv.cache.CacheScheduler;
+import com.fongmi.android.tv.diagnostics.StartupTrace;
 import com.fongmi.android.tv.playback.PlaybackRemoteSyncer;
 import com.fongmi.android.tv.player.MediaBadgeCatalog;
 import com.fongmi.android.tv.player.PlaybackMemoryMonitor;
@@ -32,7 +36,6 @@ import com.fongmi.android.tv.setting.AppBranding;
 import com.fongmi.android.tv.setting.PlayerSetting;
 import com.fongmi.android.tv.setting.ProxySetting;
 import com.fongmi.android.tv.setting.Setting;
-import com.fongmi.android.tv.subtitle.provider.SubtitleProviderRegistry;
 import com.fongmi.android.tv.theme.ThemeController;
 import com.fongmi.android.tv.utils.CrashReport;
 import com.fongmi.android.tv.utils.DanmakuSearchListFocusFixer;
@@ -134,7 +137,8 @@ public class App extends Application implements Application.ActivityLifecycleCal
         if (com.fongmi.android.tv.playback.origin.OriginSessionBootstrap.identify(base)) return;
         boolean errorProcess = CrashReport.isErrorProcess(base);
         crashPageProcess = errorProcess;
-        lightweightProcess = errorProcess || PlaybackRecoveryMonitor.isRecoveryProcess(base);
+        lightweightProcess = errorProcess || PlaybackRecoveryMonitor.isRecoveryProcess(base)
+                || VodResolveService.isWorkerProcess(base);
         if (lightweightProcess) {
             if (errorProcess) Init.set(base);
             return;
@@ -209,19 +213,39 @@ public class App extends Application implements Application.ActivityLifecycleCal
 
     @Override
     public void onCreate() {
+        long startupStart = SystemClock.elapsedRealtimeNanos();
         super.onCreate();
         if (com.fongmi.android.tv.playback.origin.OriginSessionBootstrap.isWorker()) return;
         if (lightweightProcess) return;
-        PlaybackMemoryMonitor.process().initialize(this);
-        PlaybackSystemConditionMonitor.process().initialize(this);
-        Setting.applyLanguage();
-        ThemeController.applyNightModeToApp();
-        AppBranding.applyLauncherIcon(this);
-        DebugLogStore.restoreEnabled();
-        if (DebugLogStore.isEnabled()) {
-            PlaybackRecoveryMonitor.logPreviousResult(this);
-            Setting.logDebugEnvironment("restore");
-            PreviousProcessExitLogger.log(this);
+        boolean startupDebugRestored = false;
+        boolean startupOk = false;
+        try {
+            PlaybackMemoryMonitor.process().initialize(this);
+            PlaybackSystemConditionMonitor.process().initialize(this);
+            Setting.applyLanguage();
+            ThemeController.applyNightModeToApp();
+            AppBranding.applyLauncherIcon(this);
+            SpiderDebug.setLogcatMirror(BuildConfig.DEBUG);
+            DebugLogStore.restoreEnabled();
+            startupDebugRestored = true;
+            if (DebugLogStore.isEnabled()) {
+                PlaybackRecoveryMonitor.logPreviousResult(this);
+                Setting.logDebugEnvironment("restore");
+                PreviousProcessExitLogger.log(this);
+            }
+            Notify.createChannel();
+            ProxySetting.apply();
+            registerActivityLifecycleCallbacks(this);
+            registerContentHandlers();
+            resumeBackgroundServices();
+            warmDeviceIdentity();
+            warmMediaBadgePatterns();
+            // 插件装载会读盘并初始化脚本引擎（阻塞），必须离开主线程；失败也已在本层吞掉。
+            Task.execute(PluginBootstrap::installAndReloadQuietly);
+            post(() -> CacheScheduler.get().start(), 30_000L);
+            startupOk = true;
+        } finally {
+            if (startupDebugRestored) StartupTrace.end("app.on_create", startupStart, startupOk);
         }
         Notify.createChannel();
         // 🔴 本机上游（mihomo 混合口）的可用性 = 内核在不在跑：零 I/O、可由主线程安全调用。
@@ -347,6 +371,7 @@ public class App extends Application implements Application.ActivityLifecycleCal
         MultiThreadProxy.stop();
         PlaybackRemoteSyncer.stop();
         RemoteAgent.get().stop();
+        com.fongmi.android.tv.lanmesh.LanMeshService.stop(get());
         NsdDeviceDiscovery.unregister();
     }
 
@@ -449,10 +474,12 @@ public class App extends Application implements Application.ActivityLifecycleCal
         if (activity != activity()) this.activity = activity;
         PluginHostEvents.appForeground();
         PluginController.safeOnResumed(activity);
+        com.fongmi.android.tv.ui.debug.DebugLogFloatingController.get().onActivityResumed(activity);
     }
 
     @Override
     public void onActivityPaused(@NonNull Activity activity) {
+        com.fongmi.android.tv.ui.debug.DebugLogFloatingController.get().onActivityPaused(activity);
         if (activity == activity()) this.activity = null;
         PluginHostEvents.appBackground();
     }
@@ -466,6 +493,7 @@ public class App extends Application implements Application.ActivityLifecycleCal
     public void onActivityDestroyed(@NonNull Activity activity) {
         PluginHostEvents.activityDestroyed(activity);
         PluginController.safeOnDestroyed(activity);
+        com.fongmi.android.tv.ui.debug.DebugLogFloatingController.get().onActivityDestroyed(activity);
     }
 
     @Override
@@ -474,11 +502,17 @@ public class App extends Application implements Application.ActivityLifecycleCal
 
     @Override
     public void onActivityStarted(@NonNull Activity activity) {
-        foregroundActivities++;
+        if (foregroundActivities++ == 0) {
+            com.fongmi.android.tv.webdav.WebDavSyncManager.get().onForeground();
+            com.fongmi.android.tv.lanmesh.LanMeshSyncManager.get().onForeground();
+        }
     }
 
     @Override
     public void onActivityStopped(@NonNull Activity activity) {
-        foregroundActivities = Math.max(0, foregroundActivities - 1);
+        if (foregroundActivities > 0 && --foregroundActivities == 0) {
+            com.fongmi.android.tv.webdav.WebDavSyncManager.get().onBackground();
+            com.fongmi.android.tv.lanmesh.LanMeshSyncManager.get().onBackground();
+        }
     }
 }

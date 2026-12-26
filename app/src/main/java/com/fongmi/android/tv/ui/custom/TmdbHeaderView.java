@@ -24,6 +24,15 @@ import com.fongmi.android.tv.bean.TmdbItem;
 import com.fongmi.android.tv.bean.TmdbVideo;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.service.OmdbService;
+import com.fongmi.android.tv.metadata.MetadataPreferences;
+import com.fongmi.android.tv.metadata.MetadataFieldRules;
+import com.fongmi.android.tv.metadata.DetailMetadata;
+import com.fongmi.android.tv.metadata.MetadataComments.Kind;
+import com.fongmi.android.tv.metadata.MetadataCommentsState;
+import com.fongmi.android.tv.metadata.MetadataDetailContent;
+import com.fongmi.android.tv.bean.TmdbPerson;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import com.fongmi.android.tv.service.PersonalRecommendationService;
 import com.fongmi.android.tv.ui.adapter.TmdbCastAdapter;
 import com.fongmi.android.tv.ui.adapter.TmdbVideoAdapter;
@@ -128,6 +137,30 @@ public class TmdbHeaderView {
     private com.fongmi.android.tv.ui.adapter.TmdbRecommendationAdapter recommendationAdapter;
     private TmdbVideoAdapter relatedVideoAdapter;
     private TmdbUIAdapter boundAdapter;
+    private MetadataDetailContent metadataContent = MetadataDetailContent.EMPTY;
+    private List<TmdbPerson> nativeCast = List.of();
+    private List<TmdbPerson> nativeCrew = List.of();
+    private List<String> nativePhotos = List.of();
+    private Predicate<TmdbPerson> metadataPersonRouter;
+    private MetadataCommentsState metadataCommentsState = MetadataCommentsState.INACTIVE;
+    private Consumer<Kind> selectComments;
+    private Consumer<Kind> requestComments;
+    private Consumer<Kind> moreComments;
+    private Runnable matchComments;
+    private boolean contentOnly;
+    private DetailMetadata metadataOverlay;
+    private boolean hasMetadataOverlay;
+    private List<DetailMetadata.Rating> metadataRatings = List.of();
+    private List<String[]> nativeRatingChips = List.of();
+    private String boundWorkKey = "";
+    private boolean externalLinkContextReady;
+    private int lastLinkTmdbId;
+    private String lastLinkMediaType = "movie";
+    private String lastLinkImdbId = "";
+    private String lastLinkTitle = "";
+    private String lastLinkWesternQuery = "";
+    private String lastLinkTmdbRating = "";
+    private final java.util.Map<DetailMetadata.RatingSource, String> legacyExternalRatings = new java.util.EnumMap<>(DetailMetadata.RatingSource.class);
     private boolean loadingRecommendations;
     private boolean loadingPersonalTmdbRecommendations;
     private boolean loadingPersonalDoubanRecommendations;
@@ -177,19 +210,23 @@ public class TmdbHeaderView {
         int normalized = detailThemeMode == 1 ? 1 : 2;
         detailThemeModeOverride = normalized;
         applyTheme();
+        renderMetadataContent();
     }
 
     public void refreshTheme() {
         applyTheme();
+        renderMetadataContent();
     }
 
     public boolean isCurrentDetailLightTheme() {
         if (backdropSurfaceMode) return false;
+        if (contentOnly) return false;
         return isLightDetailChrome();
     }
 
     public int getFusionSectionTitleColor() {
         if (backdropSurfaceMode) return COLOR_FUSION_BACKDROP_TEXT;
+        if (contentOnly) return COLOR_FUSION_BACKDROP_TEXT;
         if (Setting.isFusionDetailPage()) return isCurrentDetailLightTheme() ? 0xFF12202D : COLOR_FUSION_BACKDROP_TEXT;
         return isCurrentDetailLightTheme() ? 0xFF15222B : COLOR_FUSION_BACKDROP_TEXT;
     }
@@ -222,6 +259,75 @@ public class TmdbHeaderView {
         setupActions();
         updateOriginalEnhancedActionVisibility();
         applyTheme();
+        renderMetadataContent();
+    }
+
+    public void setMetadataPersonRouter(Predicate<TmdbPerson> router) {
+        metadataPersonRouter = router;
+    }
+
+    public void setMetadataComments(MetadataCommentsState state, Consumer<Kind> select, Consumer<Kind> page, Consumer<Kind> more, Runnable match) {
+        metadataCommentsState = state;
+        selectComments = select;
+        requestComments = page;
+        moreComments = more;
+        matchComments = match;
+        renderMetadataComments();
+    }
+
+    public void setMetadataContent(MetadataDetailContent content) {
+        metadataContent = content == null ? MetadataDetailContent.EMPTY : content;
+        renderMetadataContent();
+    }
+
+    public void inflateContentOnly(View after) {
+        contentOnly = true;
+        inflate();
+        // Reuse only the original content blocks, anchored below the episode section.
+        anchorAfter(after);
+        applyTheme();
+        renderMetadataContent();
+    }
+
+    public void anchorAfter(View after) {
+        if (headerRoot == null) return;
+        if (headerRoot.getParent() == scrollContainer) scrollContainer.removeView(headerRoot);
+        int index = scrollContainer.indexOfChild(after);
+        scrollContainer.addView(headerRoot, index < 0 ? scrollContainer.getChildCount() : index + 1);
+    }
+
+    private void renderMetadataContent() {
+        if (headerRoot == null || castAdapter == null) return;
+        if (contentOnly) {
+            ViewGroup root = (ViewGroup) headerRoot;
+            for (int i = 0; i < root.getChildCount(); i++) {
+                View child = root.getChildAt(i);
+                if (child.getId() != R.id.tmdbCommentsSection) child.setVisibility(View.GONE);
+            }
+            headerRoot.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        }
+        List<TmdbPerson> cast = metadataContent.mergeCast(nativeCast);
+        List<TmdbPerson> crew = metadataContent.mergeCrew(nativeCrew);
+        List<String> photos = metadataContent.mergePhotos(nativePhotos);
+        castAdapter.setItems(cast);
+        crewAdapter.setItems(crew);
+        photoAdapter.setItems(photos);
+        setMetadataSectionVisible(R.id.tmdbCastLabel, R.id.tmdbCast, !cast.isEmpty());
+        setMetadataSectionVisible(R.id.tmdbCrewLabel, R.id.tmdbCrew, !crew.isEmpty());
+        setMetadataSectionVisible(R.id.tmdbPhotosLabel, R.id.tmdbPhotos, !photos.isEmpty());
+        renderMetadataComments();
+    }
+
+    private void renderMetadataComments() {
+        if (headerRoot == null) return;
+        MetadataCommentsView comments = headerRoot.findViewById(R.id.tmdbCommentsSection);
+        comments.setTextColors(getFusionSectionTitleColor(), isCurrentDetailLightTheme() ? 0xFF52616B : COLOR_FUSION_BACKDROP_TEXT_SECONDARY);
+        comments.bind(metadataCommentsState, false, selectComments, requestComments, moreComments, matchComments);
+    }
+
+    private void setMetadataSectionVisible(int label, int rail, boolean visible) {
+        headerRoot.findViewById(label).setVisibility(visible ? View.VISIBLE : View.GONE);
+        headerRoot.findViewById(rail).setVisibility(visible ? View.VISIBLE : View.GONE);
     }
 
     public void setKeepSelected(boolean selected) {
@@ -264,6 +370,16 @@ public class TmdbHeaderView {
 
         backgroundTasks.cancelAll();
         android.util.Log.d("TmdbHeaderView", "bind() 开始，标题=" + item.getTitle());
+        String workKey = item.getMediaType() + ":" + item.getTmdbId();
+        if (!workKey.equals(boundWorkKey)) {
+            boundWorkKey = workKey;
+            hasMetadataOverlay = false;
+            metadataOverlay = null;
+            metadataRatings = List.of();
+        }
+        legacyExternalRatings.clear();
+        nativeRatingChips = List.of();
+        ratingDisplayChips.clear();
         boundAdapter = adapter;
         applyTheme();
 
@@ -335,28 +451,10 @@ public class TmdbHeaderView {
         }
         bindFusionPanel(adapter, item, detail, overviewText);
 
-        // 演员
-        if (!adapter.getCast().isEmpty()) {
-            headerRoot.findViewById(R.id.tmdbCastLabel).setVisibility(View.VISIBLE);
-            RecyclerView castRv = headerRoot.findViewById(R.id.tmdbCast);
-            castRv.setVisibility(View.VISIBLE);
-            castAdapter.setItems(adapter.getCast());
-        } else {
-            headerRoot.findViewById(R.id.tmdbCastLabel).setVisibility(View.GONE);
-            headerRoot.findViewById(R.id.tmdbCast).setVisibility(View.GONE);
-        }
-
-        // 剧照
-        java.util.List<String> photos = adapter.getPhotos();
-        if (!photos.isEmpty()) {
-            headerRoot.findViewById(R.id.tmdbPhotosLabel).setVisibility(View.VISIBLE);
-            RecyclerView photosRv = headerRoot.findViewById(R.id.tmdbPhotos);
-            photosRv.setVisibility(View.VISIBLE);
-            photoAdapter.setItems(photos);
-        } else {
-            headerRoot.findViewById(R.id.tmdbPhotosLabel).setVisibility(View.GONE);
-            headerRoot.findViewById(R.id.tmdbPhotos).setVisibility(View.GONE);
-        }
+        nativeCast = List.copyOf(adapter.getCast());
+        nativeCrew = List.copyOf(adapter.getCreators());
+        nativePhotos = List.copyOf(adapter.getPhotos());
+        renderMetadataContent();
 
         // 海报
         java.util.List<String> posters = adapter.getPosters();
@@ -368,17 +466,6 @@ public class TmdbHeaderView {
         } else {
             headerRoot.findViewById(R.id.tmdbPostersLabel).setVisibility(View.GONE);
             headerRoot.findViewById(R.id.tmdbPosters).setVisibility(View.GONE);
-        }
-
-        // 主创团队
-        if (!adapter.getCreators().isEmpty()) {
-            headerRoot.findViewById(R.id.tmdbCrewLabel).setVisibility(View.VISIBLE);
-            RecyclerView crewRv = headerRoot.findViewById(R.id.tmdbCrew);
-            crewRv.setVisibility(View.VISIBLE);
-            crewAdapter.setItems(adapter.getCreators());
-        } else {
-            headerRoot.findViewById(R.id.tmdbCrewLabel).setVisibility(View.GONE);
-            headerRoot.findViewById(R.id.tmdbCrew).setVisibility(View.GONE);
         }
 
         // 外部链接
@@ -417,11 +504,17 @@ public class TmdbHeaderView {
      * 移除头部面板（切换回普通模式时）。
      */
     public void remove() {
+        nativeCast = List.of();
+        nativeCrew = List.of();
+        nativePhotos = List.of();
+        metadataContent = MetadataDetailContent.EMPTY;
         backgroundTasks.cancelAll();
         stopBackdropSlideshow();
         if (headerRoot != null && headerRoot.getParent() == scrollContainer) {
             scrollContainer.removeView(headerRoot);
             headerRoot = null;
+            metadataRatings = List.of();
+            nativeRatingChips = List.of();
         }
     }
 
@@ -699,11 +792,12 @@ public class TmdbHeaderView {
     }
 
     /**
-     * 点击演员/主创：显示简介弹窗。
+     * 点击演员/主创：打开统一人物页。
      */
     private void onPersonClick(com.fongmi.android.tv.bean.TmdbPerson person) {
         if (person == null) return;
-        com.fongmi.android.tv.ui.dialog.TmdbPersonDialog.show(activity, person, currentSite());
+        if (metadataPersonRouter != null && metadataPersonRouter.test(person)) return;
+        com.fongmi.android.tv.ui.activity.TmdbPersonActivity.start(activity, person, currentSite());
     }
 
     /**
@@ -1001,11 +1095,14 @@ public class TmdbHeaderView {
         if (boxOffice != null) baseChips.add(boxOffice);
         setRatingDisplayChips(displayKey, baseChips);
         renderRatingChips(container, getRatingDisplayChips(displayKey));
+        boolean sessionOwned = metadataRatingsOwned.getAsBoolean();
+        if (sessionOwned) return;
         fetchDoubanRatingForDisplay(title, mediaType, year, displayKey, container, doubanRatingView);
 
         if (externalIds == null || !externalIds.has("imdb_id") || externalIds.get("imdb_id").isJsonNull()) return;
         String imdbId = externalIds.get("imdb_id").getAsString();
         if (TextUtils.isEmpty(imdbId)) return;
+        if (!com.fongmi.android.tv.ui.helper.MetadataRatingPresentation.allowAnyLegacyOmdb(false)) return;
 
         com.fongmi.android.tv.bean.TmdbConfig tmdbConfig = com.fongmi.android.tv.bean.TmdbConfig.objectFrom(com.fongmi.android.tv.setting.Setting.getTmdbConfig());
         String omdbApiKey = tmdbConfig.getOmdbApiKey();
@@ -1016,6 +1113,8 @@ public class TmdbHeaderView {
         if (cachedChips != null) {
             putRatingDisplayChips(displayKey, cachedChips);
             renderRatingChips(container, getRatingDisplayChips(displayKey));
+            recordLegacyExternalRatings(cachedChips);
+            refreshExternalLinks();
             return;
         }
 
@@ -1036,6 +1135,7 @@ public class TmdbHeaderView {
         chip.setTextSize(12);
         chip.setTypeface(null, android.graphics.Typeface.BOLD);
         chip.setSingleLine(true);
+        chip.setHorizontallyScrolling(false);
         chip.setIncludeFontPadding(false);
         chip.setGravity(android.view.Gravity.CENTER);
         chip.setPadding(ResUtil.dp2px(8), ResUtil.dp2px(5), ResUtil.dp2px(8), ResUtil.dp2px(5));
@@ -1058,13 +1158,15 @@ public class TmdbHeaderView {
 
     private int resolveRatingChipTextColor(String color, boolean useLightSurface) {
         if (!useLightSurface) return android.graphics.Color.parseColor(color);
-        if ("#21D07A".equalsIgnoreCase(color) || "#00B51D".equalsIgnoreCase(color)) return 0xFF0F7A4A;
-        if ("#F5C518".equalsIgnoreCase(color) || "#FFCC33".equalsIgnoreCase(color)) return 0xFF8A5A00;
-        if ("#FA320A".equalsIgnoreCase(color)) return 0xFFB42318;
+        if ("#21D07A".equalsIgnoreCase(color) || "#00B51D".equalsIgnoreCase(color) || "#00E054".equalsIgnoreCase(color)) return 0xFF0F7A4A;
+        if ("#F5C518".equalsIgnoreCase(color) || "#FFCC33".equalsIgnoreCase(color) || "#F59E0B".equalsIgnoreCase(color)) return 0xFF8A5A00;
+        if ("#FA320A".equalsIgnoreCase(color) || "#ED1C24".equalsIgnoreCase(color) || "#E11D48".equalsIgnoreCase(color)) return 0xFFB42318;
+        if ("#38BDF8".equalsIgnoreCase(color)) return 0xFF0369A1;
         return android.graphics.Color.parseColor(color);
     }
 
     private void fetchRatingChipsForDisplay(String imdbId, String omdbApiKey, String cacheKey, String displayKey, ViewGroup container) {
+        long policyRevision = MetadataPreferences.policyRevision();
         backgroundTasks.submit(() -> {
             try {
                 JsonObject jsonObj = OmdbService.fetch(imdbId, omdbApiKey);
@@ -1075,10 +1177,13 @@ public class TmdbHeaderView {
                 if (omdbChips.isEmpty()) return;
 
                 activity.runOnUiThread(() -> {
+                    if (policyRevision != MetadataPreferences.policyRevision()) return;
                     if (headerRoot == null) return;
                     if (!(container.getTag() instanceof String) || !displayKey.equals(container.getTag())) return;
                     putRatingDisplayChips(displayKey, omdbChips);
                     renderRatingChips(container, getRatingDisplayChips(displayKey));
+                    recordLegacyExternalRatings(omdbChips);
+                    refreshExternalLinks();
                 });
             } catch (Exception e) {
                 android.util.Log.w("TmdbHeaderView", "获取顶部评分失败: " + e.getMessage());
@@ -1118,20 +1223,57 @@ public class TmdbHeaderView {
         if (TextUtils.isEmpty(value)) return;
         putRatingDisplayChips(displayKey, java.util.Collections.singletonList(new String[]{"豆瓣", value + "/10", "#00B51D"}));
         renderRatingChips(container, getRatingDisplayChips(displayKey));
+        legacyExternalRatings.put(DetailMetadata.RatingSource.DOUBAN, value + "/10");
+        refreshExternalLinks();
         setExternalRating(externalRatingView, value);
     }
 
     private void renderRatingChips(ViewGroup container, List<String[]> chips) {
         if (container == null) return;
+        nativeRatingChips = chips == null ? List.of() : List.copyOf(chips);
+        refreshRatingChips(container);
+    }
+
+    private void refreshRatingChips(ViewGroup container) {
+        if (container == null) return;
         container.removeAllViews();
-        if (chips == null || chips.isEmpty()) {
-            setRatingContainerVisible(container, false);
-            return;
-        }
-        for (String[] chip : chips) {
+        boolean sessionOwned = metadataRatingsOwned.getAsBoolean();
+        for (String[] chip : nativeRatingChips) {
+            if (!com.fongmi.android.tv.ui.helper.MetadataRatingPresentation.allowLegacyChip(chip[0], hasMetadataOverlay, sessionOwned)) {
+                continue;
+            }
             container.addView(createRatingChip(chip[0], chip[1], chip[2]));
         }
-        setRatingContainerVisible(container, true);
+        for (DetailMetadata.Rating rating : metadataRatings) {
+            String formatted = com.fongmi.android.tv.ui.helper.MetadataRatingPresentation.formatValue(rating);
+            if (TextUtils.isEmpty(formatted)) continue;
+            String label = com.fongmi.android.tv.ui.helper.MetadataRatingPresentation.shortLabel(rating.source());
+            String color = com.fongmi.android.tv.ui.helper.MetadataRatingPresentation.colorHex(rating.source());
+            container.addView(createRatingChip(label, formatted, color));
+        }
+        setRatingContainerVisible(container, container.getChildCount() > 0);
+    }
+
+    public void setMetadataRatings(DetailMetadata metadata) {
+        boolean nextHasOverlay = metadata != null;
+        List<DetailMetadata.Rating> ratings = metadata == null ? List.of() : metadata.ratings();
+        java.util.Map<DetailMetadata.RatingSource, String> links = metadata == null ? java.util.Map.of() : metadata.ratingLinks();
+        java.util.Map<DetailMetadata.RatingSource, String> prevLinks = metadataOverlay == null ? java.util.Map.of() : metadataOverlay.ratingLinks();
+        if (hasMetadataOverlay == nextHasOverlay && metadataRatings.equals(ratings) && prevLinks.equals(links)) return;
+        hasMetadataOverlay = nextHasOverlay;
+        metadataOverlay = metadata;
+        metadataRatings = ratings;
+        if (headerRoot == null) return;
+        refreshRatingChips(headerRoot.findViewById(R.id.tmdbRatingsContainer));
+        refreshExternalLinks();
+    }
+
+    private boolean matchesMetadataRating(DetailMetadata.RatingSource source, String platform) {
+        return com.fongmi.android.tv.ui.helper.MetadataRatingPresentation.matchesLegacyLabel(platform, source);
+    }
+
+    private String metadataRatingLabel(DetailMetadata.RatingSource source) {
+        return com.fongmi.android.tv.ui.helper.MetadataRatingPresentation.shortLabel(source);
     }
 
     private void setRatingContainerVisible(ViewGroup container, boolean visible) {
@@ -1143,7 +1285,8 @@ public class TmdbHeaderView {
         if (headerRoot == null) return;
         ViewGroup container = headerRoot.findViewById(R.id.tmdbRatingsContainer);
         if (container == null) return;
-        setRatingContainerVisible(container, container.getChildCount() > 0 && isCurrentRatingDisplay(container));
+        setRatingContainerVisible(container, container.getChildCount() > 0
+                && (!metadataRatings.isEmpty() || isCurrentRatingDisplay(container)));
     }
 
     private boolean isCurrentRatingDisplay(ViewGroup container) {
@@ -1259,108 +1402,8 @@ public class TmdbHeaderView {
         return value == null ? "" : value.trim();
     }
 
-    /**
-     * 设置 OMDB 多来源评分区域。
-     *
-     * 仅当配置了 OMDB API Key、能拿到 IMDb ID 且 OMDB 返回有效数据时显示，
-     * 否则隐藏整个区域。展示 IMDb 评分（含投票数）、烂番茄、Metacritic 等多来源评分。
-     */
-    private void setupOmdbRatings(TmdbUIAdapter adapter) {
-        com.google.android.material.textview.MaterialTextView label = headerRoot.findViewById(R.id.tmdbOmdbRatingsLabel);
-        View scroll = headerRoot.findViewById(R.id.tmdbOmdbRatingsScroll);
-        ViewGroup container = headerRoot.findViewById(R.id.tmdbOmdbRatings);
-        label.setVisibility(View.GONE);
-        scroll.setVisibility(View.GONE);
-        container.removeAllViews();
-        container.setTag(null);
-
-        JsonObject detail = adapter.getTmdbDetail();
-        if (detail == null) {
-            android.util.Log.d("TmdbHeaderView", "OMDB 评分跳过：detail 为空");
-            return;
-        }
-
-        // 取 IMDb ID
-        JsonObject externalIds = detail.has("external_ids") && !detail.get("external_ids").isJsonNull()
-                ? detail.getAsJsonObject("external_ids") : null;
-        if (externalIds == null || !externalIds.has("imdb_id") || externalIds.get("imdb_id").isJsonNull()) {
-            android.util.Log.d("TmdbHeaderView", "OMDB 评分跳过：无 external_ids/imdb_id，detail keys=" + detail.keySet());
-            return;
-        }
-        String imdbId = externalIds.get("imdb_id").getAsString();
-        if (TextUtils.isEmpty(imdbId)) {
-            android.util.Log.d("TmdbHeaderView", "OMDB 评分跳过：imdb_id 为空");
-            return;
-        }
-
-        // 必须配置 OMDB API Key
-        com.fongmi.android.tv.bean.TmdbConfig tmdbConfig = com.fongmi.android.tv.bean.TmdbConfig.objectFrom(com.fongmi.android.tv.setting.Setting.getTmdbConfig());
-        String omdbApiKey = tmdbConfig.getOmdbApiKey();
-        if (TextUtils.isEmpty(omdbApiKey)) {
-            android.util.Log.d("TmdbHeaderView", "OMDB 评分跳过：未配置 OMDB API Key");
-            return;
-        }
-
-        String cacheKey = omdbRatingCacheKey(imdbId, omdbApiKey);
-        java.util.List<String[]> cachedChips = getCachedOmdbRatingChips(cacheKey);
-        if (cachedChips != null) {
-            renderSourceRatingChips(label, scroll, container, cachedChips);
-            return;
-        }
-
-        container.setTag(cacheKey);
-        android.util.Log.d("TmdbHeaderView", "OMDB 评分开始请求，imdbId=" + imdbId);
-        fetchOmdbRatings(imdbId, omdbApiKey, cacheKey, label, scroll, container);
-    }
-
-    /**
-     * 异步请求 OMDB 并渲染多来源评分。匹配不到数据时保持隐藏。
-     */
-    private void fetchOmdbRatings(String imdbId, String omdbApiKey, String cacheKey, com.google.android.material.textview.MaterialTextView label, View scroll, ViewGroup container) {
-        backgroundTasks.submit(() -> {
-            try {
-                JsonObject jsonObj = OmdbService.fetch(imdbId, omdbApiKey);
-                if (jsonObj == null) {
-                    android.util.Log.w("TmdbHeaderView", "OMDB 请求失败");
-                    return;
-                }
-                if (jsonObj.has("Response") && "False".equals(jsonObj.get("Response").getAsString())) {
-                    android.util.Log.w("TmdbHeaderView", "OMDB 返回 Response=False");
-                    return;
-                }
-
-                final java.util.List<String[]> chips = buildRatingChips(jsonObj);
-                putCachedOmdbRatingChips(cacheKey, chips);
-                android.util.Log.d("TmdbHeaderView", "OMDB 评分卡片数=" + chips.size());
-                if (chips.isEmpty()) return;
-
-                activity.runOnUiThread(() -> {
-                    if (headerRoot == null) return;
-                    if (!(container.getTag() instanceof String) || !cacheKey.equals(container.getTag())) return;
-                    renderSourceRatingChips(label, scroll, container, chips);
-                });
-            } catch (Exception e) {
-                android.util.Log.w("TmdbHeaderView", "获取 OMDB 评分失败: " + e.getMessage());
-            }
-        });
-    }
-
-    private void renderSourceRatingChips(com.google.android.material.textview.MaterialTextView label, View scroll, ViewGroup container, java.util.List<String[]> chips) {
-        container.removeAllViews();
-        if (chips == null || chips.isEmpty()) {
-            label.setVisibility(View.GONE);
-            scroll.setVisibility(View.GONE);
-            return;
-        }
-        for (String[] chip : chips) {
-            container.addView(createSourceRatingChip(chip[0], chip[1], chip[2]));
-        }
-        label.setVisibility(View.VISIBLE);
-        scroll.setVisibility(View.VISIBLE);
-    }
-
     private String omdbRatingCacheKey(String imdbId, String omdbApiKey) {
-        return imdbId + "|" + omdbApiKey;
+        return imdbId + "|" + omdbApiKey + "|" + MetadataPreferences.policyRevision();
     }
 
     private java.util.List<String[]> getCachedOmdbRatingChips(String key) {
@@ -1380,15 +1423,27 @@ public class TmdbHeaderView {
     /**
      * 从 OMDB 响应组装评分卡片数据：每项为 {平台名, 评分文本, 颜色}。
      */
+    private java.util.function.BooleanSupplier metadataRatingsOwned = () -> true;
+
+    public void setMetadataRatingsOwned(java.util.function.BooleanSupplier owned) {
+        metadataRatingsOwned = owned;
+    }
+
+    private boolean showImdbRating() {
+        return MetadataPreferences.isSourceEnabled(DetailMetadata.Source.TMDB)
+                && com.fongmi.android.tv.ui.helper.MetadataRatingPresentation.allowLegacyOmdbSource(DetailMetadata.RatingSource.IMDB, metadataRatingsOwned.getAsBoolean());
+    }
+
     private java.util.List<String[]> buildRatingChips(JsonObject jsonObj) {
         java.util.List<String[]> chips = new java.util.ArrayList<>();
+        boolean sessionOwned = metadataRatingsOwned.getAsBoolean();
 
         // IMDb 评分（附投票数）
         String imdbRating = optString(jsonObj, "imdbRating");
-        if (!TextUtils.isEmpty(imdbRating)) {
+        if (OmdbService.rating(jsonObj) != null && showImdbRating()) {
             String votes = optString(jsonObj, "imdbVotes");
             String text = buildImdbRatingText(imdbRating, votes);
-            chips.add(new String[]{"IMDB", text, "#F5C518"});
+            chips.add(new String[]{"IMDb", text, "#F5C518"});
         }
 
         // Ratings 数组中的烂番茄、Metacritic 等来源
@@ -1401,9 +1456,13 @@ public class TmdbHeaderView {
                 if (TextUtils.isEmpty(source) || TextUtils.isEmpty(value)) continue;
                 if ("Internet Movie Database".equals(source)) continue; // 已由 imdbRating 展示
                 if ("Rotten Tomatoes".equals(source)) {
-                    chips.add(new String[]{"烂番茄", value, "#FA320A"});
+                    if (com.fongmi.android.tv.ui.helper.MetadataRatingPresentation.allowLegacyOmdbSource(DetailMetadata.RatingSource.ROTTEN_TOMATOES, sessionOwned)) {
+                        chips.add(new String[]{"烂番茄", value, "#FA320A"});
+                    }
                 } else if ("Metacritic".equals(source)) {
-                    chips.add(new String[]{"Metacritic", value, "#FFCC33"});
+                    if (com.fongmi.android.tv.ui.helper.MetadataRatingPresentation.allowLegacyOmdbSource(DetailMetadata.RatingSource.METACRITIC, sessionOwned)) {
+                        chips.add(new String[]{"Metacritic", value, "#FFCC33"});
+                    }
                 } else {
                     chips.add(new String[]{source, value, "#21D07A"});
                 }
@@ -1412,8 +1471,9 @@ public class TmdbHeaderView {
 
         // Metascore（若 Ratings 中没有 Metacritic 则补充）
         String metascore = optString(jsonObj, "Metascore");
-        if (!TextUtils.isEmpty(metascore) && !hasChip(chips, "Metacritic")) {
-            chips.add(new String[]{"Metascore", metascore + "/100", "#FFCC33"});
+        if (!TextUtils.isEmpty(metascore) && !hasChip(chips, "Metacritic")
+                && com.fongmi.android.tv.ui.helper.MetadataRatingPresentation.allowLegacyOmdbSource(DetailMetadata.RatingSource.METACRITIC, sessionOwned)) {
+            chips.add(new String[]{"Metacritic", metascore + "/100", "#FFCC33"});
         }
 
         return chips;
@@ -1573,6 +1633,15 @@ public class TmdbHeaderView {
 
     private void applyTheme() {
         if (headerRoot == null) return;
+        if (contentOnly) {
+            setCinemaRows(false, false, false);
+            headerRoot.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            setTextColor(R.id.tmdbCastLabel, COLOR_FUSION_BACKDROP_TEXT);
+            setTextColor(R.id.tmdbCrewLabel, COLOR_FUSION_BACKDROP_TEXT);
+            setTextColor(R.id.tmdbPhotosLabel, COLOR_FUSION_BACKDROP_TEXT);
+            clearBackdropTextShadows();
+            return;
+        }
         int style = Setting.getTmdbDetailStyle();
         if (Setting.isFusionDetailPage()) {
             applyFusionTheme(style);
@@ -2109,17 +2178,15 @@ public class TmdbHeaderView {
     private void setupExternalLinks(TmdbUIAdapter adapter) {
         com.google.android.material.textview.MaterialTextView label = headerRoot.findViewById(R.id.tmdbExternalLinksLabel);
         ViewGroup container = headerRoot.findViewById(R.id.tmdbExternalLinks);
+        if (label == null || container == null) return;
 
         JsonObject detail = adapter.getTmdbDetail();
         if (detail == null) {
+            externalLinkContextReady = false;
             label.setVisibility(View.GONE);
             container.setVisibility(View.GONE);
             return;
         }
-
-        container.removeAllViews();
-        container.setTag(null);
-        int linkCount = 0;
 
         TmdbItem item = adapter.getTmdbItem();
         int tmdbId = item != null ? item.getTmdbId() : 0;
@@ -2131,65 +2198,55 @@ public class TmdbHeaderView {
         String imdbId = externalIds != null && externalIds.has("imdb_id") && !externalIds.get("imdb_id").isJsonNull()
                 ? externalIds.get("imdb_id").getAsString() : "";
         String westernSearchQuery = buildWesternSearchQuery(detail, item, mediaType);
-        com.google.android.material.textview.MaterialTextView imdbRatingView = null;
-        com.google.android.material.textview.MaterialTextView doubanRatingView = null;
-        com.google.android.material.textview.MaterialTextView rottenRatingView = null;
-        com.google.android.material.textview.MaterialTextView metacriticRatingView = null;
-
-        // TMDB 链接（始终显示）
-        if (tmdbId > 0) {
-            String tmdbUrl = "https://www.themoviedb.org/" + mediaType + "/" + tmdbId;
-            addExternalLink(container, "TMDB", tmdbUrl, adapter.getRatingText());
-            linkCount++;
+        String doubanTitle = item == null ? detailTitle(detail, mediaType, false) : item.getTitle();
+        lastLinkTmdbId = tmdbId;
+        lastLinkMediaType = mediaType;
+        lastLinkImdbId = imdbId;
+        lastLinkTitle = doubanTitle == null ? "" : doubanTitle;
+        lastLinkWesternQuery = westernSearchQuery == null ? "" : westernSearchQuery;
+        lastLinkTmdbRating = adapter.getRatingText() == null ? "" : adapter.getRatingText();
+        externalLinkContextReady = true;
+        if (!TextUtils.isEmpty(lastLinkTmdbRating)) {
+            legacyExternalRatings.put(DetailMetadata.RatingSource.TMDB, lastLinkTmdbRating);
         }
-
-        // IMDB 链接
-        if (!TextUtils.isEmpty(imdbId)) {
-            String imdbUrl = "https://www.imdb.com/title/" + imdbId;
-            android.util.Log.d("TmdbHeaderView", "Adding IMDB link: " + imdbId);
-            imdbRatingView = addExternalLink(container, "IMDB", imdbUrl, null);
-            linkCount++;
-        }
-
-        // 豆瓣链接（通过标题搜索）
-        if (item != null && !TextUtils.isEmpty(item.getTitle())) {
-            String doubanUrl = "https://search.douban.com/movie/subject_search?search_text=" +
-                    android.net.Uri.encode(item.getTitle());
-            doubanRatingView = addExternalLink(container, "豆瓣", doubanUrl, null);
-            linkCount++;
-        }
-
-        // 烂番茄（Rotten Tomatoes）- 优先使用英文标题搜索
-        if (!TextUtils.isEmpty(westernSearchQuery)) {
-            String rtUrl = "https://www.rottentomatoes.com/search?search=" +
-                    android.net.Uri.encode(westernSearchQuery);
-            rottenRatingView = addExternalLink(container, "烂番茄", rtUrl, null);
-            linkCount++;
-        }
-
-        // Metacritic（优先使用英文标题搜索）
-        if (!TextUtils.isEmpty(westernSearchQuery)) {
-            String metacriticUrl = "https://www.metacritic.com/search/" +
-                    android.net.Uri.encode(westernSearchQuery) + "/";
-            metacriticRatingView = addExternalLink(container, "Metacritic", metacriticUrl, null);
-            linkCount++;
-        }
-
-        if (!TextUtils.isEmpty(imdbId)) {
-            com.fongmi.android.tv.bean.TmdbConfig tmdbConfig = com.fongmi.android.tv.bean.TmdbConfig.objectFrom(com.fongmi.android.tv.setting.Setting.getTmdbConfig());
-            String omdbApiKey = tmdbConfig.getOmdbApiKey();
-            if (!TextUtils.isEmpty(omdbApiKey)) {
-                container.setTag(imdbId);
-                fetchExternalLinkRatings(imdbId, omdbApiKey, container, imdbRatingView, rottenRatingView, metacriticRatingView);
-            }
-        }
+        refreshExternalLinks();
 
         // 评分展示区域（在简介区域）
         ViewGroup ratingsContainer = headerRoot.findViewById(R.id.tmdbRatingsContainer);
-        String doubanTitle = item == null ? detailTitle(detail, mediaType, false) : item.getTitle();
-        addRatingsDisplay(ratingsContainer, adapter.getRatingText(), externalIds, tmdbId, mediaType, doubanTitle, parseYear(extractYear(detail)), doubanRatingView, detail);
+        addRatingsDisplay(ratingsContainer, adapter.getRatingText(), externalIds, tmdbId, mediaType, doubanTitle, parseYear(extractYear(detail)), null, detail);
+    }
 
-        if (linkCount > 0) {
+    private void recordLegacyExternalRatings(java.util.List<String[]> chips) {
+        if (chips == null) return;
+        for (String[] chip : chips) {
+            if (chip == null || chip.length < 2) continue;
+            DetailMetadata.RatingSource source = com.fongmi.android.tv.ui.helper.MetadataRatingPresentation.parseLegacyPlatform(chip[0]);
+            if (source != null && !TextUtils.isEmpty(chip[1])) {
+                legacyExternalRatings.put(source, chip[1]);
+            }
+        }
+    }
+
+    private void refreshExternalLinks() {
+        if (headerRoot == null) return;
+        View label = headerRoot.findViewById(R.id.tmdbExternalLinksLabel);
+        ViewGroup container = headerRoot.findViewById(R.id.tmdbExternalLinks);
+        if (label == null || container == null) return;
+        boolean hasMetadataLinks = metadataOverlay != null && !metadataOverlay.ratingLinks().isEmpty();
+        if (!externalLinkContextReady && !hasMetadataLinks) return;
+        container.removeAllViews();
+        container.setTag(null);
+        java.util.Map<DetailMetadata.RatingSource, String> legacyScores = hasMetadataOverlay ? java.util.Map.of() : legacyExternalRatings;
+        java.util.List<com.fongmi.android.tv.ui.helper.MetadataRatingPresentation.ExternalLink> links =
+                com.fongmi.android.tv.ui.helper.MetadataRatingPresentation.buildExternalLinks(
+                        lastLinkTmdbId, lastLinkMediaType, lastLinkImdbId, lastLinkTitle, lastLinkWesternQuery,
+                        hasMetadataOverlay ? metadataOverlay : null,
+                        com.fongmi.android.tv.ui.helper.MetadataRatingPresentation.ratingOrder(),
+                        legacyScores);
+        for (com.fongmi.android.tv.ui.helper.MetadataRatingPresentation.ExternalLink link : links) {
+            addExternalLink(container, link.label(), link.url(), link.ratingText());
+        }
+        if (!links.isEmpty()) {
             label.setVisibility(View.VISIBLE);
             container.setVisibility(View.VISIBLE);
         } else {
@@ -2288,40 +2345,6 @@ public class TmdbHeaderView {
             current = currentObject.get(key);
         }
         return current != null && current.isJsonObject() ? current.getAsJsonObject() : null;
-    }
-
-    private void fetchExternalLinkRatings(String imdbId, String omdbApiKey, ViewGroup container,
-                                          com.google.android.material.textview.MaterialTextView imdbRatingView,
-                                          com.google.android.material.textview.MaterialTextView rottenRatingView,
-                                          com.google.android.material.textview.MaterialTextView metacriticRatingView) {
-        backgroundTasks.submit(() -> {
-            try {
-                JsonObject jsonObj = OmdbService.fetch(imdbId, omdbApiKey);
-                if (jsonObj == null || jsonObj.has("Response") && "False".equals(jsonObj.get("Response").getAsString())) return;
-
-                String imdbRating = "";
-                String rottenRating = "";
-                String metacriticRating = "";
-                for (String[] chip : buildRatingChips(jsonObj)) {
-                    if ("IMDB".equals(chip[0])) imdbRating = chip[1];
-                    else if ("烂番茄".equals(chip[0])) rottenRating = chip[1];
-                    else if ("Metacritic".equals(chip[0]) || "Metascore".equals(chip[0])) metacriticRating = chip[1];
-                }
-
-                final String finalImdbRating = imdbRating;
-                final String finalRottenRating = rottenRating;
-                final String finalMetacriticRating = metacriticRating;
-                activity.runOnUiThread(() -> {
-                    if (headerRoot == null) return;
-                    if (!(container.getTag() instanceof String) || !imdbId.equals(container.getTag())) return;
-                    setExternalRating(imdbRatingView, finalImdbRating);
-                    setExternalRating(rottenRatingView, finalRottenRating);
-                    setExternalRating(metacriticRatingView, finalMetacriticRating);
-                });
-            } catch (Exception e) {
-                android.util.Log.w("TmdbHeaderView", "获取外部链接评分失败: " + e.getMessage());
-            }
-        });
     }
 
     private void setExternalRating(com.google.android.material.textview.MaterialTextView view, String rating) {
@@ -2430,6 +2453,24 @@ public class TmdbHeaderView {
         backdropHandler = null;
         backdropRunnable = null;
         boundAdapter = null;
+        boundWorkKey = "";
+        hasMetadataOverlay = false;
+        metadataOverlay = null;
+        metadataRatings = List.of();
+        nativeRatingChips = List.of();
+        legacyExternalRatings.clear();
+        externalLinkContextReady = false;
+        lastLinkTmdbId = 0;
+        lastLinkImdbId = "";
+        lastLinkTitle = "";
+        lastLinkWesternQuery = "";
+        lastLinkTmdbRating = "";
+        metadataPersonRouter = null;
+        setMetadataComments(MetadataCommentsState.INACTIVE, null, null, null, null);
+        metadataContent = MetadataDetailContent.EMPTY;
+        nativeCast = List.of();
+        nativeCrew = List.of();
+        nativePhotos = List.of();
         imagesLoadedListener = null;
         backdropChangeListener = null;
         actionListener = null;
