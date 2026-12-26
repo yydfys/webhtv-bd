@@ -8,6 +8,7 @@ import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
 
 import androidx.annotation.NonNull;
@@ -29,7 +30,7 @@ import com.github.catvod.utils.Json;
 import com.google.common.net.HttpHeaders;
 
 import java.util.Collections;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -37,7 +38,17 @@ import jahirfiquitiva.libs.textdrawable.TextDrawable;
 
 public class ImgUtil {
 
-    private static final Set<String> failed = Collections.synchronizedSet(new HashSet<>());
+    private static final int MAX_FAILED_CACHE = 512;
+    private static final Set<String> failed = Collections.newSetFromMap(Collections.synchronizedMap(new LinkedHashMap<>(MAX_FAILED_CACHE, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+            return size() > MAX_FAILED_CACHE;
+        }
+    }));
+
+    public static void clearFailed() {
+        failed.clear();
+    }
 
     public static void logo(ImageView view) {
         logo(view, VodConfig.get().getConfig().getLogo());
@@ -115,7 +126,7 @@ public class ImgUtil {
         if (!vod) view.setVisibility(TextUtils.isEmpty(url) && TextUtils.isEmpty(fallback) ? View.GONE : View.VISIBLE);
         if (TextUtils.isEmpty(url) || failed.contains(url)) {
             if (!TextUtils.isEmpty(fallback) && !failed.contains(fallback)) load(text, fallback, view, vod, width, height);
-            else showTextDrawable(text, view, vod);
+            else showTextDrawable(text, view);
         } else try {
             RequestBuilder<Drawable> builder = Glide.with(view).load(getUrl(url));
             if (!TextUtils.isEmpty(fallback) && !failed.contains(fallback)) {
@@ -123,12 +134,19 @@ public class ImgUtil {
             } else {
                 builder.listener(getListener(text, url, view, vod));
             }
+            if (width <= 0 || height <= 0) {
+                ViewGroup.LayoutParams lp = view.getLayoutParams();
+                if (lp != null && lp.width > 0 && lp.height > 0) {
+                    width = lp.width;
+                    height = lp.height;
+                }
+            }
             if (width > 0 && height > 0) builder.override(width, height);
             if (vod) builder.centerCrop().into(view);
             else builder.fitCenter().into(view);
         } catch (Throwable e) {
             e.printStackTrace();
-            showTextDrawable(text, view, vod);
+            showTextDrawable(text, view);
         }
     }
 
@@ -145,7 +163,8 @@ public class ImgUtil {
             hasReferer = true;
         }
         if (url.contains("@User-Agent=")) builder.addHeader(HttpHeaders.USER_AGENT, param = url.split("@User-Agent=")[1].split("@")[0]);
-        url = param == null ? url : url.split("@")[0];
+        int directive = ImageHeaderPolicy.firstDirective(url);
+        url = directive < 0 ? url : url.substring(0, directive);
         String referer = ImageHeaderPolicy.doubanImageReferer(url, hasReferer);
         if (!TextUtils.isEmpty(referer)) builder.addHeader(HttpHeaders.REFERER, referer);
         return TextUtils.isEmpty(url) ? null : new GlideUrl(url, builder.build());
@@ -162,24 +181,22 @@ public class ImgUtil {
         return hasReferer;
     }
 
-    private static Drawable getTextDrawable(String text, boolean vod) {
-        TextDrawable.Builder builder = new TextDrawable.Builder();
+    private static Drawable getTextDrawable(String text) {
         text = TextUtils.isEmpty(text) ? "！" : text.substring(0, 1);
-        if (vod) builder.buildRect(text, ColorGenerator.get400(text));
-        return builder.buildRoundRect(text, ColorGenerator.get400(text), ResUtil.dp2px(4));
+        return new TextDrawable.Builder().buildRoundRect(text, ColorGenerator.get400(text), ResUtil.dp2px(4));
     }
 
-    private static void showTextDrawable(String text, ImageView view, boolean vod) {
-        showTextDrawable(text, view, vod, true);
+    private static void showTextDrawable(String text, ImageView view) {
+        showTextDrawable(text, view, true);
     }
 
-    private static void showTextDrawable(String text, ImageView view, boolean vod, boolean clear) {
+    private static void showTextDrawable(String text, ImageView view, boolean clear) {
         try {
             if (clear) Glide.with(view).clear(view);
         } catch (Throwable e) {
             e.printStackTrace();
         }
-        view.setImageDrawable(getTextDrawable(text, vod));
+        view.setImageDrawable(getTextDrawable(text));
     }
 
     private static RequestListener<Drawable> getFallbackListener(String text, String url, String fallback, ImageView view, boolean vod, int width, int height) {
@@ -191,7 +208,7 @@ public class ImgUtil {
                 String autoFallback = TmdbProxy.nextAutoImageUrl(url);
                 if (!TextUtils.isEmpty(autoFallback) && !failed.contains(autoFallback)) load(text, autoFallback, view, vod, width, height);
                 else if (!TextUtils.isEmpty(fallback) && !failed.contains(fallback)) load(text, fallback, view, vod, width, height);
-                else showTextDrawable(text, view, vod, false);
+                else showTextDrawable(text, view, false);
                 return true;
             }
 
@@ -213,7 +230,7 @@ public class ImgUtil {
                 if (!TextUtils.isEmpty(autoFallback) && !failed.contains(autoFallback)) {
                     load(text, autoFallback, view, vod, 0, 0);
                 } else {
-                    showTextDrawable(text, view, vod, false);
+                    showTextDrawable(text, view, false);
                 }
                 return true;
             }

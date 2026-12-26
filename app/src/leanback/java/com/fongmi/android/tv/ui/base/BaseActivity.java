@@ -29,6 +29,7 @@ import com.fongmi.android.tv.server.process.ApkUrlPush;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.theme.ThemeController;
 import com.fongmi.android.tv.ui.custom.CustomWallView;
+import com.fongmi.android.tv.ui.custom.RecyclerSafe;
 import com.fongmi.android.tv.ui.helper.TouchOptimizationHelper;
 import com.fongmi.android.tv.utils.Util;
 
@@ -43,6 +44,8 @@ public abstract class BaseActivity extends AppCompatActivity {
 
     private static final int DESIGN_WIDTH_IN_DP = 960;
     private static final int DESIGN_HEIGHT_IN_DP = 540;
+    private ActivityRecreationDiagnostics recreationDiagnostics;
+    private String recreationReason;
 
     protected abstract ViewBinding getBinding();
 
@@ -54,6 +57,11 @@ public abstract class BaseActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        try {
+            ActivityRecreationDiagnostics diagnostics = recreationDiagnostics();
+            if (diagnostics != null) diagnostics.created(super.getResources().getConfiguration(), savedInstanceState != null, getRequestedOrientation());
+        } catch (Throwable ignored) {
+        }
         ThemeController.applyFromPreferences(this);
         registerFragmentLifecycleCallbacks();
         // getBinding() inflates on every call, so resolve it once: the root that is set as
@@ -152,15 +160,9 @@ public abstract class BaseActivity extends AppCompatActivity {
     }
 
     private void postRecyclerUpdate(RecyclerView view, Runnable update) {
-        view.post(new Runnable() {
-            @Override
-            public void run() {
-                if (view.isComputingLayout()) {
-                    view.postOnAnimation(this);
-                    return;
-                }
-                update.run();
-            }
+        if (isFinishing() || isDestroyed()) return;
+        RecyclerSafe.run(view, () -> {
+            if (!isFinishing() && !isDestroyed()) update.run();
         });
     }
 
@@ -193,7 +195,40 @@ public abstract class BaseActivity extends AppCompatActivity {
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onSubscribe(Object o) {
-        if (o instanceof RefreshEvent event && (event.getType() == RefreshEvent.Type.LANGUAGE || event.getType() == RefreshEvent.Type.UI_SCALE || event.getType() == RefreshEvent.Type.THEME)) recreate();
+        if (!(o instanceof RefreshEvent event) || !(event.getType() == RefreshEvent.Type.LANGUAGE || event.getType() == RefreshEvent.Type.UI_SCALE || event.getType() == RefreshEvent.Type.THEME)) return;
+        String previousReason = recreationReason;
+        recreationReason = ActivityRecreationDiagnostics.enabled() ? "refresh." + event.getType() : null;
+        try {
+            recreate();
+        } finally {
+            recreationReason = previousReason;
+        }
+    }
+
+    private ActivityRecreationDiagnostics recreationDiagnostics() {
+        if (!ActivityRecreationDiagnostics.enabled()) return null;
+        if (recreationDiagnostics == null) recreationDiagnostics = new ActivityRecreationDiagnostics(getClass().getSimpleName());
+        return recreationDiagnostics;
+    }
+
+    @Override
+    public void recreate() {
+        try {
+            ActivityRecreationDiagnostics diagnostics = recreationDiagnostics();
+            if (diagnostics != null) diagnostics.recreateRequested(recreationReason == null ? "direct" : recreationReason, super.getResources().getConfiguration(), getRequestedOrientation());
+        } catch (Throwable ignored) {
+        }
+        super.recreate();
+    }
+
+    @Override
+    public void setRequestedOrientation(int requestedOrientation) {
+        try {
+            ActivityRecreationDiagnostics diagnostics = recreationDiagnostics();
+            if (diagnostics != null) diagnostics.orientationRequested(getRequestedOrientation(), requestedOrientation);
+        } catch (Throwable ignored) {
+        }
+        super.setRequestedOrientation(requestedOrientation);
     }
 
     @Override
@@ -203,6 +238,11 @@ public abstract class BaseActivity extends AppCompatActivity {
 
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
+        try {
+            ActivityRecreationDiagnostics diagnostics = recreationDiagnostics();
+            if (diagnostics != null) diagnostics.configurationChanged(newConfig);
+        } catch (Throwable ignored) {
+        }
         super.onConfigurationChanged(newConfig);
         Util.hideSystemUI(this);
     }
@@ -244,6 +284,11 @@ public abstract class BaseActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        try {
+            ActivityRecreationDiagnostics diagnostics = recreationDiagnostics();
+            if (diagnostics != null) diagnostics.destroyed(super.getResources().getConfiguration(), getChangingConfigurations(), isChangingConfigurations(), isFinishing());
+        } catch (Throwable ignored) {
+        }
         EventBus.getDefault().unregister(this);
         super.onDestroy();
     }

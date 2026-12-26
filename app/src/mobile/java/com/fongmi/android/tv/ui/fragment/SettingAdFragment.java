@@ -16,6 +16,8 @@ import com.fongmi.android.tv.api.config.RuleConfig;
 import com.fongmi.android.tv.api.config.UserAdRuleStore;
 import com.fongmi.android.tv.databinding.FragmentSettingAdBinding;
 import com.fongmi.android.tv.player.IntroSkipKinds;
+import com.fongmi.android.tv.ui.dialog.IntroSkipColorDialog;
+import com.fongmi.android.tv.ui.dialog.IntroSkipSourcesDialog;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.ui.base.BaseFragment;
 import com.fongmi.android.tv.ui.dialog.AdBlockStatsDialog;
@@ -50,17 +52,29 @@ public class SettingAdFragment extends BaseFragment {
     @Override
     protected void initEvent() {
         mBinding.adblock.setOnClickListener(this::setAdblock);
+        mBinding.adBlockNotice.setOnClickListener(this::setAdBlockNotice);
         mBinding.aiAdDetection.setOnClickListener(this::setAiAdDetection);
         mBinding.adRuleManage.setOnClickListener(view -> AdRuleManageDialog.create().show(requireActivity(), this::setText));
         mBinding.adBlockStats.setOnClickListener(view -> AdBlockStatsDialog.create(requireActivity()).show());
         mBinding.autoSkipIntroOutro.setOnClickListener(this::setAutoSkipIntroOutro);
         mBinding.introSkipKinds.setOnClickListener(view -> IntroSkipKinds.show(requireActivity(), this::setText));
+        mBinding.introSkipSources.setOnClickListener(view -> IntroSkipSourcesDialog.show(requireActivity(), this::setText));
+        mBinding.introSkipHighlights.setOnClickListener(view -> {
+            Setting.putIntroSkipHighlights(!Setting.isIntroSkipHighlights());
+            setText();
+        });
+        mBinding.introSkipColors.setOnClickListener(view -> IntroSkipColorDialog.show(requireActivity()));
+        mBinding.introSkipUndo.setOnClickListener(view -> {
+            Setting.putIntroSkipUndo(!Setting.isIntroSkipUndo());
+            setText();
+        });
     }
 
     private void setText() {
         if (mBinding == null) return;
         if (!canSetText()) return;
         safeSet("adblock", mBinding.adblockText, () -> getSwitch(Setting.isAdblock()));
+        safeSet("adBlockNotice", mBinding.adBlockNoticeText, () -> getSwitch(Setting.isAdBlockNotice()));
         safeRun("aiAdDetection", () -> {
             mBinding.aiAdDetection.setVisibility(Setting.isAiConfigReady() ? View.VISIBLE : View.GONE);
             setSummary(mBinding.aiAdDetectionText, getSwitch(Setting.isAiAdDetection()));
@@ -70,6 +84,9 @@ public class SettingAdFragment extends BaseFragment {
                 ImportedAdRuleCandidateStore.pending().size()));
         safeSet("autoSkipIntroOutro", mBinding.autoSkipIntroOutroText, () -> introSkipMode[Setting.getIntroSkipMode()]);
         safeSet("introSkipKinds", mBinding.introSkipKindsText, IntroSkipKinds::summary);
+        safeSet("introSkipSources", mBinding.introSkipSourcesText, IntroSkipSourcesDialog::summary);
+        safeSet("introSkipHighlights", mBinding.introSkipHighlightsText, () -> getSwitch(Setting.isIntroSkipHighlights()));
+        safeSet("introSkipUndo", mBinding.introSkipUndoText, () -> getSwitch(Setting.isIntroSkipUndo()));
     }
 
     private boolean canSetText() {
@@ -137,6 +154,11 @@ public class SettingAdFragment extends BaseFragment {
 
     private void setAdblock(View view) {
         Setting.putAdblock(!Setting.isAdblock());
+        setText();
+    }
+
+    private void setAdBlockNotice(View view) {
+        Setting.putAdBlockNotice(!Setting.isAdBlockNotice());
         setText();
     }
 

@@ -12,6 +12,8 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory;
 
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.bean.Config;
+import com.fongmi.android.tv.bean.HistoryDeletionEvent;
+import com.fongmi.android.tv.db.dao.HistoryDeletionEventDao;
 import com.fongmi.android.tv.bean.Device;
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.bean.Keep;
@@ -29,6 +31,7 @@ import com.fongmi.android.tv.db.dao.PlaybackDeleteTombstoneDao;
 import com.fongmi.android.tv.db.dao.SiteDao;
 import com.fongmi.android.tv.db.dao.TrackDao;
 import com.fongmi.android.tv.db.dao.TmdbSeasonProgressDao;
+import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.utils.AppBackup;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.Task;
@@ -44,12 +47,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-@Database(entities = {Keep.class, Site.class, Live.class, Track.class, Config.class, Device.class, History.class, PlaybackDeleteTombstone.class, TmdbSeasonProgress.class}, version = AppDatabase.VERSION, exportSchema = true)
+@Database(entities = {Keep.class, Site.class, Live.class, Track.class, Config.class, Device.class, History.class, PlaybackDeleteTombstone.class, TmdbSeasonProgress.class, HistoryDeletionEvent.class}, version = AppDatabase.VERSION, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
 
-    // VERSION = 47 was the pre-identity-alias schema; 48 adds migration clues;
-    // 49 remembers the playback kernel per line instead of once per show.
-    public static final int VERSION = 49;
+    public abstract HistoryDeletionEventDao getHistoryDeletionEventDao();
+
+    // Version 51 keeps a VOD resume snapshot on the favorite itself.
+    public static final int VERSION = 51;
     public static final String NAME = "tv";
     public static final String SYMBOL = "@@@";
     private static final int BACKUP_KEEP_COUNT = 7;
@@ -98,6 +102,13 @@ public abstract class AppDatabase extends RoomDatabase {
     }
 
     private static void backup(com.fongmi.android.tv.impl.Callback callback, AppBackup.Progress progress, boolean automatic) {
+        com.fongmi.android.tv.impl.Callback targetCallback = callback != null ? callback : new com.fongmi.android.tv.impl.Callback();
+        if (!Setting.hasFileAccess()) {
+            SpiderDebug.log("backup", "local create skipped reason=no-file-access");
+            if (automatic) finishAutoBackup();
+            App.post(targetCallback::error);
+            return;
+        }
         Task.execute(() -> {
             try {
                 synchronized (BACKUP_LOCK) {
@@ -107,14 +118,14 @@ public abstract class AppDatabase extends RoomDatabase {
                         File target = new File(Path.tv(), AppBackup.fileName(result.hasWarning()));
                         publishBackup(temporary, target);
                         App.post(() -> {
-                            callback.success();
+                            targetCallback.success();
                             if (result.hasWarning()) Notify.show(result.warning);
                         });
                         cleanOld();
                     } catch (Exception e) {
                         SpiderDebug.log("backup", "local create failed error=%s", e.getMessage());
                         SpiderDebug.log("backup", e);
-                        App.post(callback::error);
+                        App.post(targetCallback::error);
                     } finally {
                         Path.clear(temporary);
                     }
@@ -134,9 +145,7 @@ public abstract class AppDatabase extends RoomDatabase {
     }
 
     static void publishBackup(File temporary, File target) throws IOException {
-        if (temporary.renameTo(target)) return;
-        if (target.exists() && !target.delete()) throw new IOException("Unable to replace backup: " + target.getAbsolutePath());
-        if (!temporary.renameTo(target)) throw new IOException("Unable to publish backup: " + target.getAbsolutePath());
+        AppBackup.publishFile(temporary, target);
     }
 
     public static void restore(File file, com.fongmi.android.tv.impl.Callback callback) {
@@ -202,8 +211,9 @@ public abstract class AppDatabase extends RoomDatabase {
                 .addMigrations(Migrations.MIGRATION_46_47)
                 .addMigrations(Migrations.MIGRATION_47_48)
                 .addMigrations(Migrations.MIGRATION_48_49)
+                .addMigrations(Migrations.MIGRATION_49_50)
+                .addMigrations(Migrations.MIGRATION_50_51)
                 .openHelperFactory(new IntegrityRecoveringOpenHelperFactory(new FrameworkSQLiteOpenHelperFactory()))
-                .fallbackToDestructiveMigration(true)
                 .allowMainThreadQueries().build();
     }
 
