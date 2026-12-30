@@ -1577,12 +1577,16 @@ public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
         return mService != null && started && !shouldRejectPlaybackConnection();
     }
 
+    /** 绑定被新页面接管时关闭本页的画中画窗口，避免两个播放窗口并存。 */
+    private void closePiP() {
+        if (isInPictureInPictureMode()) finish();
+    }
+
     private void activateService() {
         if (!canActivate()) return;
         long start = System.currentTimeMillis();
-        PlaybackService connectedService = ((PlaybackService.LocalBinder) binder).getService();
+        PlaybackService connectedService = mService;
         if (shouldRejectPlaybackConnection()) return;
-        mService = connectedService;
         buildControllerAsync(mService.getSessionToken());
         if (shouldRejectPlaybackConnection()) return;
         mService.replaceBinding(() -> {

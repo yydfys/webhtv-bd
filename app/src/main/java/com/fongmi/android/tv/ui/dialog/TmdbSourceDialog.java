@@ -61,6 +61,7 @@ public class TmdbSourceDialog {
     private View manageBtnField;
     private View testBtnField;
     private View resetBtnField;
+    private EditText omdbApiKeyInput;
     private ImageView apiKeyQr;
     private ImageView omdbApiKeyQr;
     private Runnable onDismiss;
@@ -97,6 +98,7 @@ public class TmdbSourceDialog {
         setupRouteDropdown(imageHostInput, imageOptionLabels(), activity.getString(R.string.dialog_tmdb_image_host_label));
         apiCustomInput = view.findViewById(R.id.apiCustomInput);
         imageCustomInput = view.findViewById(R.id.imageCustomInput);
+        omdbApiKeyInput = view.findViewById(R.id.omdbApiKeyInput);
         apiKeyQr = view.findViewById(R.id.apiKeyQr);
         omdbApiKeyQr = view.findViewById(R.id.omdbApiKeyQr);
         apiKeyQr.setOnClickListener(v -> QrPush.show(activity, QrPush.SLOT_TMDB_KEY, "手机扫码后，在网页“配置”框里粘贴 TMDB API Key / Access Token，点确定即回填", text -> apiKeyInput.setText(text)));
@@ -131,6 +133,7 @@ public class TmdbSourceDialog {
         tempDisabledSites = new ArrayList<>(config.getDisabledSites());
         tempAllowedSites = new ArrayList<>(config.getAllowedSites());
         apiKeyInput.setText(TextUtils.isEmpty(config.getAccessToken()) ? config.getApiKey() : config.getAccessToken());
+        if (omdbApiKeyInput != null) omdbApiKeyInput.setText(config.getOmdbApiKey());
         // 未显式配置过语言时留空，让用户看到「跟随界面」而不是一个看似已选的缺省值。
         languageInput.setText(config.isLanguageConfigured() ? config.getLanguage() : "");
         apiHostInput.setText(apiDisplayFor(config), false);
@@ -544,7 +547,7 @@ public class TmdbSourceDialog {
         sb.append('}');
         TmdbConfig saved = TmdbConfig.objectFrom(sb.toString());
         TmdbConfig current = TmdbConfig.objectFrom(Setting.getTmdbConfig());
-        saved.setOmdbApiKey(current.getOmdbApiKey());
+        saved.setOmdbApiKey(omdbApiKeyInput != null ? text(omdbApiKeyInput) : current.getOmdbApiKey());
         saved.setMdblistApiKey(current.getMdblistApiKey());
         Setting.putTmdbConfig(saved.toJson());
         if (apiAuto || imageAuto) {

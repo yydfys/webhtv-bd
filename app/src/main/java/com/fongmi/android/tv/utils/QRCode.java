@@ -70,13 +70,14 @@ public class QRCode {
      */
     public static Bitmap getPanelBitmap(String content, int size, int margin) {
         try {
-            BitMatrix matrix = encode(content, size, margin);
-            int width = matrix.getWidth();
-            int height = matrix.getHeight();
+            BitMatrix matrix = encode(content, Math.max(MIN_MARGIN, margin));
+            int scale = Math.max(1, size / matrix.getWidth());
+            int width = matrix.getWidth() * scale;
+            int height = matrix.getHeight() * scale;
             int[] pixels = new int[width * height];
             for (int y = 0; y < height; y++) {
                 int offset = y * width;
-                for (int x = 0; x < width; x++) pixels[offset + x] = matrix.get(x, y) ? Color.BLACK : Color.WHITE;
+                for (int x = 0; x < width; x++) pixels[offset + x] = matrix.get(x / scale, y / scale) ? Color.BLACK : Color.WHITE;
             }
             Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
             bitmap.setPixels(pixels, 0, width, 0, 0, width, height);
