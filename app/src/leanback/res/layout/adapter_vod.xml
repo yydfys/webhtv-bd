@@ -117,7 +117,7 @@
             android:scrollHorizontally="true"
             android:singleLine="true"
             android:textColor="?attr/webhtvColorOnWallpaper"
-            android:textSize="16sp"
+            android:textSize="17sp"
             tools:text="云秀行" />
 
         <com.google.android.material.textview.MaterialTextView

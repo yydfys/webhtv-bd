@@ -28,7 +28,7 @@
 
     <solid android:color="#332F6FED" />
 
-    <corners android:radius="4dp" />
+    <corners android:radius="10dp" />
 
     <padding
         android:bottom="8dp"

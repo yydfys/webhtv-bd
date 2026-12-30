@@ -12,7 +12,7 @@
         android:layout_height="match_parent"
         android:animateLayoutChanges="true"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:padding="32dp">
 
         <androidx.appcompat.widget.LinearLayoutCompat
             android:layout_width="match_parent"
@@ -70,8 +70,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="?attr/webhtvColorOnWallpaper"
-                android:textSize="18sp"
+                android:textColor="?attr/webhtvColorOnWallpaperVariant"
+                android:textSize="15sp"
                 tools:text="On" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>
@@ -135,8 +135,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="?attr/webhtvColorOnWallpaper"
-                android:textSize="18sp"
+                android:textColor="?attr/webhtvColorOnWallpaperVariant"
+                android:textSize="15sp"
                 tools:text="On" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>
@@ -202,8 +202,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="?attr/webhtvColorOnWallpaper"
-                android:textSize="18sp"
+                android:textColor="?attr/webhtvColorOnWallpaperVariant"
+                android:textSize="15sp"
                 tools:text="启用 · 已配置" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>
@@ -301,8 +301,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="?attr/webhtvColorOnWallpaper"
-                android:textSize="18sp"
+                android:textColor="?attr/webhtvColorOnWallpaperVariant"
+                android:textSize="15sp"
                 tools:text="Smart" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>
@@ -335,8 +335,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="?attr/webhtvColorOnWallpaper"
-                android:textSize="18sp"
+                android:textColor="?attr/webhtvColorOnWallpaperVariant"
+                android:textSize="15sp"
                 tools:text="On" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>

@@ -2,14 +2,22 @@
 <resources>
     <!--
         电视版弹窗统一配色（只在 leanback 源集，手机版完全不受影响）。
-        目标：面板纯白，面板文字 / 编辑框内文字近黑，一眼分辨。
+        目标：深蓝灰面板 + 浅色文字，与 TV 深色壁纸/首页同属一系，不再弹纯白面板。
     -->
-    <color name="tv_dialog_bg">#FFFFFFFF</color>
-    <color name="tv_dialog_bg_alt">#FFF3F5F9</color>
-    <color name="tv_dialog_text">#FF14161A</color>
-    <color name="tv_dialog_text_secondary">#FF3C4048</color>
-    <color name="tv_dialog_text_hint">#FF5C6270</color>
-    <color name="tv_dialog_outline">#FFC7CBD3</color>
-    <color name="tv_dialog_tint">#FFD8E4FF</color>
-    <color name="tv_dialog_on_tint">#FF0F3D91</color>
+    <color name="tv_dialog_bg">#FF1B2130</color>
+    <color name="tv_dialog_bg_alt">#FF232B3D</color>
+    <color name="tv_dialog_text">#FFF2F5FA</color>
+    <color name="tv_dialog_text_secondary">#FFB9C2D0</color>
+    <color name="tv_dialog_text_hint">#FF8E99AC</color>
+    <color name="tv_dialog_outline">#FF3A455C</color>
+    <color name="tv_dialog_tint">#FF2A3B5E</color>
+    <color name="tv_dialog_on_tint">#FFBFD6FF</color>
+    <!-- VPN/节点面板在 TV 上随深色弹窗：lab_panel_* 浅底色在 leanback 覆盖为深色版 -->
+    <color name="lab_panel_bg">#FF1B2130</color>
+    <color name="lab_panel_text">#FFF2F5FA</color>
+    <color name="lab_panel_text_secondary">#FFB9C2D0</color>
+    <color name="lab_panel_text_hint">#FF8E99AC</color>
+    <color name="lab_panel_outline">#FF3A455C</color>
+    <color name="lab_panel_surface_variant">#FF232B3D</color>
+    <color name="lab_panel_outline_variant">#FF3A455C</color>
 </resources>

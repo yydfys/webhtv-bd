@@ -157,8 +157,63 @@
         <item name="android:layout_marginTop">32dp</item>
         <item name="android:layout_marginBottom">0dp</item>
         <item name="android:textColor">?attr/webhtvColorOnWallpaper</item>
-        <item name="android:textSize">14sp</item>
-        <item name="android:letterSpacing">0.1</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.08</item>
+    </style>
+
+    <!-- TV UI 美化（B 方案，leanback 专属覆盖，不影响手机版） -->
+    <style name="Vod.Grid">
+        <item name="cornerSizeTopLeft">12dp</item>
+        <item name="cornerSizeTopRight">12dp</item>
+    </style>
+
+    <style name="Vod.Grid.Large">
+        <item name="cornerSize">12dp</item>
+    </style>
+
+    <style name="Widget.WebHTV.Button.Filled" parent="Widget.Material3.Button">
+        <item name="backgroundTint">?attr/colorPrimary</item>
+        <item name="android:textColor">?attr/colorOnPrimary</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textSize">17sp</item>
+        <item name="cornerRadius">12dp</item>
+    </style>
+
+    <style name="Widget.WebHTV.Button.Tonal" parent="Widget.Material3.Button.TonalButton">
+        <item name="backgroundTint">?attr/colorSecondaryContainer</item>
+        <item name="android:textColor">?attr/colorOnSecondaryContainer</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textSize">17sp</item>
+        <item name="cornerRadius">12dp</item>
+    </style>
+
+    <style name="Widget.WebHTV.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="strokeColor">?attr/colorOutline</item>
+        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textSize">17sp</item>
+        <item name="cornerRadius">12dp</item>
+    </style>
+
+    <style name="Widget.WebHTV.Button.Text" parent="Widget.Material3.Button.TextButton">
+        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textSize">17sp</item>
+        <item name="cornerRadius">12dp</item>
+    </style>
+
+    <style name="Widget.WebHTV.Input">
+        <item name="android:background">@drawable/selector_dialog_input</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:textColorHint">?attr/colorOnSurfaceVariant</item>
+        <item name="android:textCursorDrawable">@drawable/shape_cursor_dialog</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
     </style>
 
 </resources>

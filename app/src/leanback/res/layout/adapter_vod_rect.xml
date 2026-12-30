@@ -64,7 +64,7 @@
         android:padding="6dp"
         android:singleLine="true"
         android:textColor="?attr/webhtvColorOnWallpaper"
-        android:textSize="16sp"
+        android:textSize="17sp"
         tools:text="蜘蛛人" />
 
 </RelativeLayout>

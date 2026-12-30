@@ -44,7 +44,7 @@
             android:maxLines="1"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
-            android:background="@android:drawable/editbox_background"
+            android:background="@drawable/selector_dialog_input"
             android:textSize="14sp" />
 
         <com.google.android.material.button.MaterialButton

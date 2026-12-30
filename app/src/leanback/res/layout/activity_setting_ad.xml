@@ -12,7 +12,7 @@
         android:layout_height="match_parent"
         android:animateLayoutChanges="true"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:padding="32dp">
 
         <androidx.appcompat.widget.LinearLayoutCompat
             android:layout_width="match_parent"
@@ -57,8 +57,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="?attr/webhtvColorOnWallpaper"
-                android:textSize="18sp"
+                android:textColor="?attr/webhtvColorOnWallpaperVariant"
+                android:textSize="15sp"
                 tools:text="@string/setting_on" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>
@@ -86,8 +86,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="?attr/webhtvColorOnWallpaper"
-                android:textSize="18sp"
+                android:textColor="?attr/webhtvColorOnWallpaperVariant"
+                android:textSize="15sp"
                 tools:text="@string/setting_on" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>
@@ -117,8 +117,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="?attr/webhtvColorOnWallpaper"
-                android:textSize="18sp"
+                android:textColor="?attr/webhtvColorOnWallpaperVariant"
+                android:textSize="15sp"
                 tools:text="@string/setting_on" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>
@@ -149,8 +149,8 @@
                 android:ellipsize="end"
                 android:gravity="end"
                 android:singleLine="true"
-                android:textColor="?attr/webhtvColorOnWallpaper"
-                android:textSize="18sp"
+                android:textColor="?attr/webhtvColorOnWallpaperVariant"
+                android:textSize="15sp"
                 tools:text="12 条规则 · 0 条待审核" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>
@@ -201,8 +201,8 @@
                 android:ellipsize="end"
                 android:gravity="end"
                 android:singleLine="true"
-                android:textColor="?attr/webhtvColorOnWallpaper"
-                android:textSize="18sp"
+                android:textColor="?attr/webhtvColorOnWallpaperVariant"
+                android:textSize="15sp"
                 tools:text="关闭" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>
@@ -232,8 +232,8 @@
                 android:ellipsize="end"
                 android:gravity="end"
                 android:singleLine="true"
-                android:textColor="?attr/webhtvColorOnWallpaper"
-                android:textSize="18sp"
+                android:textColor="?attr/webhtvColorOnWallpaperVariant"
+                android:textSize="15sp"
                 tools:text="前情回顾 / 片头 / 片尾" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>
@@ -263,8 +263,8 @@
                 android:ellipsize="end"
                 android:gravity="end"
                 android:maxLines="2"
-                android:textColor="?attr/webhtvColorOnWallpaper"
-                android:textSize="18sp"
+                android:textColor="?attr/webhtvColorOnWallpaperVariant"
+                android:textSize="15sp"
                 tools:text="IntroDB → TheIntroDB → TODB" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>
@@ -295,8 +295,8 @@
                 android:ellipsize="end"
                 android:gravity="end"
                 android:singleLine="true"
-                android:textColor="?attr/webhtvColorOnWallpaper"
-                android:textSize="18sp"
+                android:textColor="?attr/webhtvColorOnWallpaperVariant"
+                android:textSize="15sp"
                 tools:text="@string/setting_off" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>
@@ -327,8 +327,8 @@
                 android:ellipsize="end"
                 android:gravity="end"
                 android:singleLine="true"
-                android:textColor="?attr/webhtvColorOnWallpaper"
-                android:textSize="18sp"
+                android:textColor="?attr/webhtvColorOnWallpaperVariant"
+                android:textSize="15sp"
                 android:text="@string/intro_skip_edit_colors" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>
@@ -359,8 +359,8 @@
                 android:ellipsize="end"
                 android:gravity="end"
                 android:singleLine="true"
-                android:textColor="?attr/webhtvColorOnWallpaper"
-                android:textSize="18sp"
+                android:textColor="?attr/webhtvColorOnWallpaperVariant"
+                android:textSize="15sp"
                 tools:text="@string/setting_off" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>

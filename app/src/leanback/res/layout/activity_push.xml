@@ -2,15 +2,17 @@
 <androidx.appcompat.widget.LinearLayoutCompat xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/black_20"
+    android:background="@color/black_60"
     android:gravity="center"
     android:orientation="vertical">
 
     <androidx.appcompat.widget.AppCompatImageView
         android:id="@+id/code"
-        android:layout_width="250dp"
-        android:layout_height="250dp"
-        android:scaleType="fitXY" />
+        android:layout_width="280dp"
+        android:layout_height="280dp"
+        android:background="@drawable/shape_qr_panel"
+        android:padding="16dp"
+        android:scaleType="fitCenter" />
 
     <com.google.android.material.textview.MaterialTextView
         android:id="@+id/info"

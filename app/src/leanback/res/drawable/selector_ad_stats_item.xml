@@ -13,16 +13,16 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="#E8F0FE" />
+            <solid android:color="#FF35507E" />
             <corners android:radius="10dp" />
             <stroke
                 android:width="@dimen/webhtv_focus_ring_width"
-                android:color="#1A73E8" />
+                android:color="#FFA8C7FA" />
         </shape>
     </item>
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <solid android:color="#D2E3FC" />
+            <solid android:color="#FF2A3B5E" />
             <corners android:radius="10dp" />
         </shape>
     </item>
@@ -30,7 +30,7 @@
         <shape android:shape="rectangle">
             <solid android:color="#00FFFFFF" />
             <corners android:radius="10dp" />
-            <stroke android:width="1dp" android:color="#E5E7EB" />
+            <stroke android:width="1dp" android:color="#FF3A455C" />
         </shape>
     </item>
 </selector>

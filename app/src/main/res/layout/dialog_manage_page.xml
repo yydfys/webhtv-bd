@@ -42,7 +42,7 @@
                 android:layout_height="wrap_content"
                 android:lineSpacingMultiplier="1.12"
                 android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="14sp"
+                android:textSize="15sp"
                 tools:text="管理页面已启动。&#10;&#10;局域网地址：&#10;http://192.168.1.2:9978&#10;&#10;本机地址：&#10;http://127.0.0.1:9978" />
 
             <androidx.appcompat.widget.LinearLayoutCompat
@@ -60,7 +60,7 @@
                     android:layout_weight="1"
                     android:lineSpacingMultiplier="1.12"
                     android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="14sp"
+                    android:textSize="15sp"
                     tools:text="IPv6 地址：&#10;http://[240e:398:6792:f8fc:fcd4:7170:5bdb:7222]:9978/m" />
 
                 <com.google.android.material.button.MaterialButton
@@ -95,8 +95,10 @@
 
         <ImageView
             android:id="@+id/qrImage"
-            android:layout_width="160dp"
-            android:layout_height="160dp"
+            android:layout_width="240dp"
+            android:layout_height="240dp"
+            android:background="@drawable/shape_qr_panel"
+            android:padding="16dp"
             android:contentDescription="@string/manage_page_qr_hint"
             android:focusable="false"
             android:focusableInTouchMode="false"
@@ -109,7 +111,7 @@
             android:layout_marginTop="4dp"
             android:text="@string/manage_page_qr_hint"
             android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="12sp" />
+            android:textSize="15sp" />
 
     </androidx.appcompat.widget.LinearLayoutCompat>
 

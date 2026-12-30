@@ -28,8 +28,8 @@
         android:layout_height="240dp"
         android:layout_gravity="center_horizontal"
         android:layout_marginTop="14dp"
-        android:background="?attr/colorSurfaceContainerHigh"
-        android:padding="10dp"
+        android:background="@drawable/shape_qr_panel"
+        android:padding="16dp"
         android:scaleType="fitCenter"
         app:shapeAppearanceOverlay="@style/Vod.Grid.Large" />
 
@@ -42,7 +42,7 @@
         android:lineSpacingMultiplier="1.08"
         android:textColor="?attr/colorOnSurfaceVariant"
         android:textIsSelectable="true"
-        android:textSize="12sp"
+        android:textSize="15sp"
         tools:text="http://192.168.1.9:9978/remote/trust/setup" />
 
     <androidx.appcompat.widget.LinearLayoutCompat

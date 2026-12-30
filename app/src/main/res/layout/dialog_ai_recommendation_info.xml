@@ -38,7 +38,7 @@
             android:maxWidth="150dp"
             android:paddingStart="9dp"
             android:paddingEnd="9dp"
-            android:textColor="@color/fixed_light_accent"
+            android:textColor="@color/dialog_text_button"
             android:textSize="10sp"
             android:textStyle="bold"
             tools:text="智能推荐" />

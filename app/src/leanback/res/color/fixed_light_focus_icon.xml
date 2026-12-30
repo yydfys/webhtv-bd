@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV 深色弹窗覆盖：默认态图标改浅色（深色面板上可见），聚焦/按下仍深蓝（浅蓝焦点底上可见）。 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="#174EA6" android:state_focused="true" />
+    <item android:color="#174EA6" android:state_pressed="true" />
+    <item android:color="#FFE6ECF5" />
+</selector>

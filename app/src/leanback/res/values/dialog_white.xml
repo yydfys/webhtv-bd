@@ -3,7 +3,7 @@
 
     <!--
         ============================================================
-        电视版弹窗统一「纯白底 + 近黑字」（只作用于 leanback 源集）
+        电视版弹窗统一深色影院风（只作用于 leanback 源集）
         ============================================================
 
         为什么要这层覆盖：
@@ -14,7 +14,7 @@
              因此被上下裁掉一部分（二维码显示不完整）。
           3. 编辑框内的文字走 ?attr/colorOnSurface，深色表下是浅色，落在白/灰面板上更糊。
 
-        做法：把容器色钉成纯白、文字钉成近黑、inset 归零，并保留 tv* 焦点语义属性
+        做法：把容器色钉成深蓝灰、文字钉成浅色、inset 归零，并保留 tv* 焦点语义属性
         （否则 ?attr/tvFocusRing 会静默退化成黑色，遥控选中环又看不见了）。
     -->
 
@@ -22,8 +22,8 @@
         <!-- 容器与文字 -->
         <item name="android:colorBackground">@color/tv_dialog_bg</item>
         <item name="android:textColorPrimary">@color/tv_dialog_text</item>
-        <item name="android:textColorSecondary">@color/tv_dialog_text</item>
-        <item name="android:textColorHint">@color/tv_dialog_text</item>
+        <item name="android:textColorSecondary">@color/tv_dialog_text_secondary</item>
+        <item name="android:textColorHint">@color/tv_dialog_text_hint</item>
         <item name="android:textColor">@color/tv_dialog_text</item>
         <item name="colorSurface">@color/tv_dialog_bg</item>
         <item name="colorSurfaceContainerLowest">@color/tv_dialog_bg</item>
@@ -33,25 +33,25 @@
         <item name="colorSurfaceContainerHighest">@color/tv_dialog_bg</item>
         <item name="colorSurfaceVariant">@color/tv_dialog_bg_alt</item>
         <item name="colorOnSurface">@color/tv_dialog_text</item>
-        <item name="colorOnSurfaceVariant">@color/tv_dialog_text</item>
+        <item name="colorOnSurfaceVariant">@color/tv_dialog_text_secondary</item>
         <item name="colorOnBackground">@color/tv_dialog_text</item>
         <!-- 强调色（按钮、开关、描边） -->
         <item name="colorPrimary">@color/lab_panel_accent</item>
-        <item name="colorOnPrimary">@color/tv_dialog_bg</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
         <item name="colorSecondaryContainer">@color/tv_dialog_tint</item>
         <item name="colorOnSecondaryContainer">@color/tv_dialog_on_tint</item>
         <item name="colorOutline">@color/tv_dialog_outline</item>
         <item name="colorOutlineVariant">@color/tv_dialog_outline</item>
         <item name="colorControlNormal">@color/tv_dialog_text_secondary</item>
         <item name="colorControlActivated">@color/lab_panel_accent</item>
-        <item name="colorError">#FFB3261E</item>
-        <item name="colorOnError">@color/tv_dialog_bg</item>
-        <item name="colorErrorContainer">#FFF9DEDC</item>
-        <item name="colorOnErrorContainer">#FF410E0B</item>
-        <item name="isLightTheme">true</item>
+        <item name="colorError">#FFF2B8B5</item>
+        <item name="colorOnError">#FFFFFFFF</item>
+        <item name="colorErrorContainer">#FF8C1D18</item>
+        <item name="colorOnErrorContainer">#FFF9DEDC</item>
+        <item name="isLightTheme">false</item>
         <item name="android:textColorHighlight">@color/tv_dialog_tint</item>
         <item name="android:textCursorDrawable">@drawable/shape_cursor_dialog</item>
-        <!-- 白底 + inset 归零（修二维码被裁） -->
+        <!-- 深色面板 + inset 归零（修二维码被裁） -->
         <item name="alertDialogStyle">@style/MaterialAlertDialog.WebHTV.TvWhite</item>
         <!-- 遥控焦点语义色：必须显式绑定，否则 ?attr/tvFocusRing 退化为黑色 -->
         <item name="tvFocusRing">@color/tv_item_focus_ring</item>
@@ -85,17 +85,17 @@
     </style>
 
     <!-- 扫码推送等显式传 R.style.Theme_WebHTV_LightDialog 的弹窗 -->
-    <style name="Theme.WebHTV.Dialog" parent="Theme.Material3.Light.Dialog.Alert">
+    <style name="Theme.WebHTV.Dialog" parent="Theme.Material3.Dark.Dialog.Alert">
         <item name="android:windowNoTitle">true</item>
         <item name="alertDialogStyle">@style/MaterialAlertDialog.WebHTV.TvWhite</item>
         <item name="android:windowBackground">@color/tv_dialog_bg</item>
         <item name="android:colorBackground">@color/tv_dialog_bg</item>
         <item name="android:textColorPrimary">@color/tv_dialog_text</item>
-        <item name="android:textColorSecondary">@color/tv_dialog_text</item>
-        <item name="android:textColorHint">@color/tv_dialog_text</item>
+        <item name="android:textColorSecondary">@color/tv_dialog_text_secondary</item>
+        <item name="android:textColorHint">@color/tv_dialog_text_hint</item>
         <item name="colorSurface">@color/tv_dialog_bg</item>
         <item name="colorOnSurface">@color/tv_dialog_text</item>
-        <item name="colorOnSurfaceVariant">@color/tv_dialog_text</item>
+        <item name="colorOnSurfaceVariant">@color/tv_dialog_text_secondary</item>
         <item name="colorSurfaceContainer">@color/tv_dialog_bg</item>
         <item name="colorSurfaceContainerHigh">@color/tv_dialog_bg</item>
         <item name="colorSurfaceContainerHighest">@color/tv_dialog_bg</item>
@@ -103,14 +103,14 @@
         <item name="colorOutline">@color/tv_dialog_outline</item>
         <item name="colorOutlineVariant">@color/tv_dialog_outline</item>
         <item name="colorPrimary">@color/lab_panel_accent</item>
-        <item name="colorOnPrimary">@color/tv_dialog_bg</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
         <item name="colorSecondaryContainer">@color/tv_dialog_tint</item>
         <item name="colorOnSecondaryContainer">@color/tv_dialog_on_tint</item>
         <item name="colorControlNormal">@color/tv_dialog_text_secondary</item>
         <item name="colorControlActivated">@color/lab_panel_accent</item>
-        <item name="colorError">#FFB3261E</item>
-        <item name="colorOnError">@color/tv_dialog_bg</item>
-        <item name="isLightTheme">true</item>
+        <item name="colorError">#FFF2B8B5</item>
+        <item name="colorOnError">#FFFFFFFF</item>
+        <item name="isLightTheme">false</item>
         <item name="tvFocusRing">@color/tv_item_focus_ring</item>
         <item name="tvCurrentRing">@color/tv_item_current_ring</item>
         <item name="tvNormalStroke">@color/tv_item_normal_stroke</item>
@@ -118,54 +118,55 @@
         <item name="tvPlayerCurrentRing">@color/tv_player_current_ring</item>
     </style>
 
-    <!-- 实验室设置面板（显式用 Theme.App.Lab.Dialog / ...DayNight.Dialog）：同样白底黑字 -->
-    <style name="Theme.App.Lab.Dialog" parent="Theme.Material3.Light.Dialog.Alert">
+    <!-- 实验室设置面板（显式用 Theme.App.Lab.Dialog / ...DayNight.Dialog）：同样深色面板 -->
+    <style name="Theme.App.Lab.Dialog" parent="Theme.Material3.Dark.Dialog.Alert">
         <item name="android:windowBackground">@drawable/shape_tv_dialog_bg</item>
         <item name="android:colorBackground">@color/tv_dialog_bg</item>
         <item name="android:colorBackgroundFloating">@color/tv_dialog_bg</item>
         <item name="android:textColorPrimary">@color/tv_dialog_text</item>
-        <item name="android:textColorSecondary">@color/tv_dialog_text</item>
-        <item name="android:textColorHint">@color/tv_dialog_text</item>
+        <item name="android:textColorSecondary">@color/tv_dialog_text_secondary</item>
+        <item name="android:textColorHint">@color/tv_dialog_text_hint</item>
         <item name="colorSurface">@color/tv_dialog_bg</item>
         <item name="colorSurfaceContainerHigh">@color/tv_dialog_bg</item>
         <item name="colorOnSurface">@color/tv_dialog_text</item>
-        <item name="colorOnSurfaceVariant">@color/tv_dialog_text</item>
+        <item name="colorOnSurfaceVariant">@color/tv_dialog_text_secondary</item>
         <item name="colorOutline">@color/tv_dialog_outline</item>
         <item name="colorOutlineVariant">@color/tv_dialog_outline</item>
         <item name="colorPrimary">@color/lab_panel_accent</item>
-        <item name="colorOnPrimary">@color/tv_dialog_bg</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
         <item name="colorControlNormal">@color/tv_dialog_text_secondary</item>
         <item name="colorControlActivated">@color/lab_panel_accent</item>
-        <item name="isLightTheme">true</item>
+        <item name="isLightTheme">false</item>
     </style>
 
-    <style name="Theme.App.Lab.DayNight.Dialog" parent="Theme.Material3.Light.Dialog.Alert">
+    <style name="Theme.App.Lab.DayNight.Dialog" parent="Theme.Material3.Dark.Dialog.Alert">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowBackground">@drawable/shape_tv_dialog_bg</item>
         <item name="colorSurface">@color/tv_dialog_bg</item>
         <item name="colorSurfaceContainerHigh">@color/tv_dialog_bg</item>
         <item name="colorOnSurface">@color/tv_dialog_text</item>
-        <item name="colorOnSurfaceVariant">@color/tv_dialog_text</item>
+        <item name="colorOnSurfaceVariant">@color/tv_dialog_text_secondary</item>
         <item name="android:textColorPrimary">@color/tv_dialog_text</item>
-        <item name="android:textColorSecondary">@color/tv_dialog_text</item>
-        <item name="android:textColorHint">@color/tv_dialog_text</item>
+        <item name="android:textColorSecondary">@color/tv_dialog_text_secondary</item>
+        <item name="android:textColorHint">@color/tv_dialog_text_hint</item>
         <item name="colorPrimary">@color/lab_panel_accent</item>
-        <item name="colorOnPrimary">@color/tv_dialog_bg</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
         <item name="colorControlNormal">@color/tv_dialog_text_secondary</item>
         <item name="colorControlActivated">@color/lab_panel_accent</item>
         <item name="colorOutline">@color/tv_dialog_outline</item>
         <item name="colorOutlineVariant">@color/tv_dialog_outline</item>
-        <item name="isLightTheme">true</item>
+        <item name="isLightTheme">false</item>
     </style>
 
 
-    <!-- 弹窗内标题 / 说明文字统一近黑：原来 Helper 取 onSurfaceVariant（灰），电视上不显眼 -->
+    <!-- 弹窗内标题 / 说明文字统一浅色：原来 Helper 取 onSurfaceVariant（灰），电视上不显眼 -->
     <style name="Widget.WebHTV.LightDialog.Helper" parent="Widget.WebHTV.Helper">
-        <item name="android:textColor">@color/tv_dialog_text</item>
+        <item name="android:textColor">@color/tv_dialog_text_secondary</item>
+        <item name="android:textSize">15sp</item>
     </style>
 
     <!-- 标题同样必须用「字面色」：弹窗内容是用 Activity 的 inflater 提前 inflate 的，
-         样式里的 ?attr/colorOnSurface 解析的是活动主题，改弹窗主题对它无效（这就是标题不黑的原因） -->
+         样式里的 ?attr/colorOnSurface 解析的是活动主题，改弹窗主题对它无效 -->
     <style name="Widget.WebHTV.LightDialog.Label" parent="Widget.WebHTV.Label">
         <item name="android:textColor">@color/tv_dialog_text</item>
     </style>

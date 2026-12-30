@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV 深色弹窗覆盖（B 方案）：main 的同名选择器取浅色调色板 token，压在深色面板上对比不足，leanback 单独给深色版。 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="#FF8E99AC" android:state_enabled="false" />
+    <item android:color="#FFFFFFFF" android:state_checked="true" />
+    <item android:color="#FFB9C2D0" />
+</selector>
