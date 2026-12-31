@@ -2484,6 +2484,7 @@
     <string name="dialog_tmdb_image_host_label">TMDB image route</string>
     <string name="dialog_tmdb_image_host_hint">For example https://images.tmdb.org</string>
     <string name="dialog_tmdb_section_data">Data source</string>
+    <string name="dialog_tmdb_section_ratings">Ratings</string>
     <string name="dialog_tmdb_section_rules">Source rules</string>
     <string name="dialog_omdb_api_key_label">Optional. Adds missing IMDb, Rotten Tomatoes and Metacritic ratings.</string>
     <string name="dialog_omdb_api_key_hint">Enter OMDb API Key</string>
