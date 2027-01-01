@@ -678,6 +678,7 @@ private boolean runtimeHasSourceBundle;
     private Result mAppliedPlayerResult;
     private boolean mPlaybackRequestActive;
     private boolean mPlaybackPlayerStarted;
+    private long mStaleProgressSamplePosition = -1;
     // 用户主动点集（手动播放模式）时临时置位：让本次起播不受「点播自动播放」关闭影响。
     private boolean mExplicitPlaybackRequest;
     // 手动播放模式下是否已经由用户显式起播过；未起播前预览位显示封面。
@@ -4467,6 +4468,7 @@ private boolean runtimeHasSourceBundle;
         PlayerManager danmakuManager = player();
         String beforeTrace = danmakuManager.getPlaybackTraceId();
         if (prepared) {
+            mPlaybackPlayerStarted = true;
             danmakuManager.setMetadata(buildMetadata());
             danmakuManager.applyPreparedVodDanmaku(result);
             searchAutoDanmaku(result, danmakuManager, com.fongmi.android.tv.player.PlaybackTrace.NONE);
@@ -6737,9 +6739,15 @@ private boolean runtimeHasSourceBundle;
                 App.post(() -> {
                     if (!isCurrentPlayerContentRequest(requestId, generation, key, flag, episode)) return;
                     playerKernelSwitchRefreshing = false;
+                    if (service() != null && player() != null && !player().isReleased()) {
+                        player().switchPlayer(nextType);
+                        rememberPlayerKernel(flag, nextType);
+                        Notify.show("刷新地址失败，已直接切换播放器");
+                    } else {
+                        Notify.show(e.getMessage());
+                    }
                     setPlayerKernel();
                     setDecode();
-                    Notify.show(e.getMessage());
                 });
             }
         });
@@ -6749,11 +6757,18 @@ private boolean runtimeHasSourceBundle;
     private void switchPlayerKernelWithResult(int requestId, int generation, String key, String flag, String episode,
                                               int type, Result result, long position, float speed, boolean repeat, MediaMetadata metadata) {
         if (requestId != playerKernelSwitchRequestId
-                || !isCurrentPlayerContentRequest(requestId, generation, key, flag, episode)) return;
+                || !isCurrentPlayerContentRequest(requestId, generation, key, flag, episode)) {
+            playerKernelSwitchRefreshing = false;
+            return;
+        }
         playerKernelSwitchRefreshing = false;
-        if (!canApplyPlayerContentRequest(requestId, generation, key, flag, episode)) return;
+        boolean ownerMismatchOnly = !canApplyPlayerContentRequest(requestId, generation, key, flag, episode)
+                && service() != null && player() != null && !player().isReleased() && !player().isEmpty();
+        if (!canApplyPlayerContentRequest(requestId, generation, key, flag, episode) && !ownerMismatchOnly) return;
         if (result == null || result.hasMsg() || result.getRealUrl().isEmpty()) {
-            Notify.show(result != null && result.hasMsg() ? result.getMsg() : getString(R.string.error_play_url));
+            player().switchPlayer(type);
+            rememberPlayerKernel(flag, type);
+            Notify.show("刷新地址失败，已直接切换播放器");
         } else {
             cancelKeySeek();
             PlayerManager danmakuManager = player();
@@ -8214,9 +8229,26 @@ private boolean runtimeHasSourceBundle;
      * <p>挂在 mR3（网速刷新，圈可见时每秒一跳）上，圈不可见时该循环本就已停，无额外开销。
      */
     private void hidePlaybackProgressIfStale() {
-        if (mBinding.progress.getRoot().getVisibility() != View.VISIBLE) return;
-        if (mPlaybackRequestActive && !mPlaybackPlayerStarted) return;
+        if (mBinding.progress.getRoot().getVisibility() != View.VISIBLE) {
+            mStaleProgressSamplePosition = -1;
+            return;
+        }
         if (service() == null || player() == null || player().isReleased() || player().isEmpty()) return;
+        // 实播证据兜底：正在播放且进度连续推进，画面已在动，加载态即陈旧，
+        // 绕过 owner/请求标志/seek 屏障强制收圈，避免任一闸门失配时圈永久挂着。
+        if (player().isPlaying()) {
+            long position = player().getPosition();
+            if (mStaleProgressSamplePosition >= 0 && position - mStaleProgressSamplePosition > 500) {
+                mStaleProgressSamplePosition = -1;
+                cancelSeekProgress();
+                showPlaybackContent();
+                return;
+            }
+            mStaleProgressSamplePosition = position;
+        } else {
+            mStaleProgressSamplePosition = -1;
+        }
+        if (mPlaybackRequestActive && !mPlaybackPlayerStarted) return;
         if (!isOwner()) return;
         if (!canHideSeekProgress()) return;
         if (player().getPlaybackState() != Player.STATE_READY) return;
