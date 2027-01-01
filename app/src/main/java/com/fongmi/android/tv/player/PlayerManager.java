@@ -3103,14 +3103,25 @@ public void resetTrack(int type) {
         // The control bar's decode button is the primary manual soft/hard switch, so it must be
         // attributable like every other switch. switchDecode(…) logs for the source-refresh path
         // only; without this line the most common manual switch produced no switch-cause row at all.
+        long position = getPosition();
+        float speed = getSpeed();
+        boolean repeat = isRepeatOne();
+        boolean wasPlayWhenReady = player == null || player.getPlayWhenReady();
         logSwitchCause("decode", "user-choice", playerType, playerType,
-                previousDecode, next, false, getPosition());
+                previousDecode, next, false, position);
         engine.setDecode(next);
         if (engine instanceof ExoPlayerEngine exo) {
             exo.prepareFrameSchedulingForNextPlayback();
         }
         rebuildPlayer(resetVideoSurface);
-        setMediaItem();
+        // Carry the position into the rebuilt engine atomically; without this the
+        // initial position was already consumed and playback restarted from 0.
+        // Live/timeshift keep TIME_UNSET so they rejoin the live edge.
+        pendingInitialStartPositionMs = position > 0 && !isLive() ? position : C.TIME_UNSET;
+        playWhenReady = wasPlayWhenReady;
+        setMediaItem(Constant.TIMEOUT_PLAY);
+        if (speed != 1f) setSpeed(speed);
+        setRepeatOne(repeat);
     }
 
     /**
@@ -3152,14 +3163,22 @@ public void resetTrack(int type) {
         int previousDecode = engine.getDecode();
         hardDecodeSwitchRetryArmed = false;
         beginPlaybackTrace("switch-decode-auto");
+        long position = getPosition();
+        float speed = getSpeed();
+        boolean repeat = isRepeatOne();
+        boolean wasPlayWhenReady = player == null || player.getPlayWhenReady();
         logSwitchCause("decode", "auto-no-hardware-decoder", playerType, playerType,
-                previousDecode, PlayerEngine.SOFT, false, getPosition());
+                previousDecode, PlayerEngine.SOFT, false, position);
         engine.setDecode(PlayerEngine.SOFT);
         if (engine instanceof ExoPlayerEngine exo) {
             exo.prepareFrameSchedulingForNextPlayback();
         }
         rebuildPlayer(false);
-        setMediaItem();
+        pendingInitialStartPositionMs = position > 0 && !isLive() ? position : C.TIME_UNSET;
+        playWhenReady = wasPlayWhenReady;
+        setMediaItem(Constant.TIMEOUT_PLAY);
+        if (speed != 1f) setSpeed(speed);
+        setRepeatOne(repeat);
     }
 
     public void switchDecode(PlaySpec freshSpec, long position, float speed, boolean repeat) {

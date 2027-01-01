@@ -6492,6 +6492,7 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         if (refreshAndSwitchDecode()) return;
         mClock.setCallback(null);
         player().toggleDecode();
+        getSeekView().setProgressPlayer(player().getPlayer());
         setR1Callback();
         setDecode();
     }

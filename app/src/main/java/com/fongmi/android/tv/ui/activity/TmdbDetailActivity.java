@@ -9645,6 +9645,7 @@ public class TmdbDetailActivity extends PlaybackActivity implements TrackDialog.
     private void toggleInlineDecode() {
         if (service() == null || player().isEmpty()) return;
         player().toggleDecode();
+        getSeekView().setProgressPlayer(player().getPlayer());
         setInlineDecodeText(inlineDecodeText(true));
     }
 

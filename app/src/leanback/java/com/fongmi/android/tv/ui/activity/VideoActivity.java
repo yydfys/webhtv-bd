@@ -6786,6 +6786,10 @@ private boolean runtimeHasSourceBundle;
         cancelKeySeek();
         mClock.setCallback(null);
         player().toggleDecode();
+        // onPlayerRebuild's seek-view rebind sits behind the isOwner() gate; when it
+        // is skipped the progress bar keeps polling the released old engine and
+        // freezes at the pre-switch position, so rebind explicitly here.
+        getSeekView().setProgressPlayer(player().getPlayer());
         setDecode();
     }
 
