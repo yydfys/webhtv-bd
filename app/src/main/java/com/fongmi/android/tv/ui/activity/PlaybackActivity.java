@@ -929,6 +929,16 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
         return manager == null || manager.isReleased() ? null : manager.getPlayer();
     }
 
+    /** 非 owner 时是否仍可把 STATE_ENDED 下发给子类：本页在前台、引擎存活且确实已结束。 */
+    private boolean canDispatchEndedState() {
+        if (mService == null || !serviceInitialized || isFinishing() || isDestroyed()
+                || isPlaybackExiting() || isRedirect()) return false;
+        PlayerManager manager = player();
+        if (manager == null || manager.isReleased() || manager.isEmpty()) return false;
+        Player engine = manager.getPlayer();
+        return engine != null && engine.getPlaybackState() == Player.STATE_ENDED;
+    }
+
     private void syncPlaybackState() {
         if (!started || (mControllerFuture != null && mController == null)) return;
         Player current = currentPlaybackPlayer();
@@ -1457,7 +1467,15 @@ public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
         if (state == Player.STATE_BUFFERING || state == Player.STATE_READY) ensureVideoSurfaceBound("state=" + state);
         syncKeepScreenOn();
         Player current = currentPlaybackPlayer();
-        if (current == null || current.getPlaybackState() != state) return;
+        if (current == null) {
+            // STATE_ENDED 是自动切下一集的唯一触发点，不能被 isOwner() 闸门吞掉：
+            // 归属校验失配时 currentPlaybackPlayer() 返回 null，旧实现让 ENDED 永不
+            // 下发，播完停在最后一帧。只要本页仍是前台播放页且引擎确实已 ENDED，
+            // 就把结束事件交给子类（切集/末集/循环等判断都在子类 checkEnded 里）。
+            if (state == Player.STATE_ENDED && canDispatchEndedState()) onStateChanged(state);
+            return;
+        }
+        if (current.getPlaybackState() != state) return;
         surfaceDiagnostics.bind(getExoView(), player().getPlaybackTraceId());
         if (SpiderDebug.isEnabled()) SpiderDebug.log("playback-lifecycle", "state changed state=%d %s", state, lifecycleState());
         syncShutter();

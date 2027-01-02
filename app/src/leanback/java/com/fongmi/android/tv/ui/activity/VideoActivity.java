@@ -678,6 +678,8 @@ private boolean runtimeHasSourceBundle;
     private Result mAppliedPlayerResult;
     private boolean mPlaybackRequestActive;
     private boolean mPlaybackPlayerStarted;
+    // 本集是否已由播完/片尾自动切过集：防 ENDED 重复下发与片尾时钟每秒重复触发，READY 时复位。
+    private boolean mAutoAdvanceFired;
     private long mStaleProgressSamplePosition = -1;
     // 用户主动点集（手动播放模式）时临时置位：让本次起播不受「点播自动播放」关闭影响。
     private boolean mExplicitPlaybackRequest;
@@ -8147,6 +8149,7 @@ private boolean runtimeHasSourceBundle;
                 if (mPlaybackRequestActive && !mPlaybackPlayerStarted) break;
                 mPlaybackRequestActive = false;
                 mPlaybackPlayerStarted = false;
+                mAutoAdvanceFired = false;
                 mClock.setCallback(this);
                 mKaraokeResultShown = false;
                 // seek 窗口未关时不能因为一次 READY 读数就收圈：引擎在 seek 真正生效前
@@ -8164,10 +8167,12 @@ private boolean runtimeHasSourceBundle;
                 updateVideoCover();
                 break;
             case Player.STATE_ENDED:
+                if (mAutoAdvanceFired) break;
                 if (mShortDramaQueue.shouldSuppressLegacyAutoAdvance()) {
                     scheduleShortDramaEndedFallback();
                     break;
                 }
+                mAutoAdvanceFired = true;
                 boolean terminalFullscreen = isFullscreen() && !isInPictureInPictureMode() && !mAudioStageVisible
                         && mEpisodeAdapter.getItemCount() > 0 && !hasNextEpisode();
                 checkEnded(true);
@@ -8284,7 +8289,19 @@ private boolean runtimeHasSourceBundle;
     public void onTimeChanged(long time) {
         updateNextEpisodePreload();
         android.util.Log.d("VideoActivity", "onTimeChanged: isOwner=" + isOwner() + " mHistory=" + (mHistory != null));
-        if (!isOwner() || mHistory == null) return;
+        if (!isOwner() || mHistory == null) {
+            // 片尾提前切集同样不能被 isOwner() 闸门吞掉：非 owner 时只做这一件事，
+            // 其余历史/歌词等逻辑仍按原样跳过。防误切：已切过、单集循环、短剧抑制、
+            // 无下一集都不切；位置/时长直接读引擎，不依赖未更新的 history。
+            if (!isOwner() && mHistory != null && !mAutoAdvanceFired && player() != null
+                    && !player().isRepeatOne() && hasNextEpisode()
+                    && !mShortDramaQueue.shouldSuppressLegacyAutoAdvance()
+                    && mHistory.isEndingReached(player().getPosition(), player().getDuration())) {
+                mAutoAdvanceFired = true;
+                checkEnded(false);
+            }
+            return;
+        }
         refreshMpvDecodeText();
         long position, duration;
         mHistory.setCreateTime(time);
@@ -8302,7 +8319,8 @@ private boolean runtimeHasSourceBundle;
         PlaybackEventCollector.get().onProgress(mHistory, player());
         if (mHistory.canSave() && mHistory.canSync()) syncHistory();
         if (applyAutoIntroSkip()) return;
-        if (mHistory.isEndingReached(position, duration)) {
+        if (!mAutoAdvanceFired && mHistory.isEndingReached(position, duration)) {
+            mAutoAdvanceFired = true;
             checkEnded(false);
         }
     }
