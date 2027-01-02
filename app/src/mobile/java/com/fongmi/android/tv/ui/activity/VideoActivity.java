@@ -410,6 +410,7 @@ private int mAudioBackgroundRandomNonce;
     private static final String EXTRA_TMDB_PLAY_EPISODE_URL = "tmdb_play_episode_url";
     private static final String EXTRA_TMDB_PLAY_SEASON_NUMBER = "tmdb_play_season_number";
     private static final String EXTRA_TMDB_PLAY_EPISODE_NUMBER = "tmdb_play_episode_number";
+    static final String EXTRA_KEEP_KEY = "keep_resume_key";
     private static final String EXTRA_RESUME_FROM_HISTORY = "resume_from_history";
     private static final String EXTRA_RESUME_HISTORY_CID = "resume_history_cid";
     private static final String EXTRA_RESUME_HISTORY_KEY = "resume_history_key";
@@ -831,8 +832,13 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
     }
 
     public static void startDirectResolved(Activity activity, Vod vod) {
+        startDirectResolved(activity, vod, null);
+    }
+
+    static void startDirectResolved(Activity activity, Vod vod, String keepKey) {
         if (activity == null || vod == null) return;
         Intent intent = new Intent(activity, VideoActivity.class);
+        if (keepKey != null) intent.putExtra(EXTRA_KEEP_KEY, keepKey);
         intent.putExtra("detail_mode", Setting.DETAIL_OPEN_DIRECT);
         intent.putExtra(EXTRA_DETAIL_RUNTIME_MODE, Setting.DETAIL_OPEN_DIRECT);
         intent.putExtra("scan", false);
@@ -917,28 +923,38 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         start(activity, key, id, name, pic, mark, collect, (TmdbItem) null, wallPic, content, "", playId);
     }
 
+    public static void keep(Activity activity, String key, String id, String name, String pic) {
+        String keepKey = key + AppDatabase.SYMBOL + id + AppDatabase.SYMBOL + VodConfig.getCid();
+        start(activity, key, id, name, pic, null, false, null, null, null, "", null, keepKey);
+    }
+
     private static void start(Activity activity, String key, String id, String name, String pic, String mark, boolean collect, com.fongmi.android.tv.bean.TmdbItem tmdbItem, String wallPic, String content, String searchKeyword, String playId) {
+        start(activity, key, id, name, pic, mark, collect, tmdbItem, wallPic, content, searchKeyword, playId, null);
+    }
+
+    private static void start(Activity activity, String key, String id, String name, String pic, String mark, boolean collect, com.fongmi.android.tv.bean.TmdbItem tmdbItem, String wallPic, String content, String searchKeyword, String playId, String keepKey) {
         ImgUtil.preload(activity, pic);
         if (Setting.isPlaybackArtworkWall() && !TextUtils.isEmpty(wallPic) && !TextUtils.equals(wallPic, pic)) ImgUtil.preload(activity, wallPic);
         if (dispatchToContentHandler(activity, key, id, name, pic, mark)) return;
-        startSkippingDispatch(activity, key, id, name, pic, mark, collect, tmdbItem, wallPic, content, searchKeyword, playId);
+        startSkippingDispatch(activity, key, id, name, pic, mark, collect, tmdbItem, wallPic, content, searchKeyword, playId, keepKey);
     }
 
     /** 跳过 ContentDispatcher 的启动路径（供阅读器等 handler 判定内容不归自己管时回退）。 */
     public static void startSkippingDispatch(Activity activity, String key, String id, String name, String pic, String mark, boolean collect, com.fongmi.android.tv.bean.TmdbItem tmdbItem, String wallPic, String content) {
-        startSkippingDispatch(activity, key, id, name, pic, mark, collect, tmdbItem, wallPic, content, "", null);
+        startSkippingDispatch(activity, key, id, name, pic, mark, collect, tmdbItem, wallPic, content, "", null, null);
     }
 
     public static void startSkippingDispatch(Activity activity, String key, String id, String name, String pic, String mark, boolean collect, com.fongmi.android.tv.bean.TmdbItem tmdbItem, String wallPic, String content, String searchKeyword) {
-        startSkippingDispatch(activity, key, id, name, pic, mark, collect, tmdbItem, wallPic, content, searchKeyword, null);
+        startSkippingDispatch(activity, key, id, name, pic, mark, collect, tmdbItem, wallPic, content, searchKeyword, null, null);
     }
 
-    private static void startSkippingDispatch(Activity activity, String key, String id, String name, String pic, String mark, boolean collect, com.fongmi.android.tv.bean.TmdbItem tmdbItem, String wallPic, String content, String searchKeyword, String playId) {
+    private static void startSkippingDispatch(Activity activity, String key, String id, String name, String pic, String mark, boolean collect, com.fongmi.android.tv.bean.TmdbItem tmdbItem, String wallPic, String content, String searchKeyword, String playId, String keepKey) {
         if (tmdbItem == null && TextUtils.isEmpty(playId) && shouldOpenLegacyTmdbDetail(key, id)) {
-            TmdbDetailActivity.start(activity, key, id, name, pic, mark, null, Setting.getDetailOpenMode(), searchKeyword);
+            TmdbDetailActivity.start(activity, key, id, name, pic, mark, null, Setting.getDetailOpenMode(), searchKeyword, keepKey);
             return;
         }
         Intent intent = new Intent(activity, VideoActivity.class);
+        if (keepKey != null) intent.putExtra(EXTRA_KEEP_KEY, keepKey);
         if (!TextUtils.isEmpty(searchKeyword)) intent.putExtra(EXTRA_SEARCH_KEYWORD, searchKeyword);
         intent.putExtra("tmdbMode", tmdbItem != null);
         intent.putExtra("tmdbItem", tmdbItem);
@@ -1046,6 +1062,10 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         activity.startActivity(intent);
     }
 
+    static void startDirectKeep(Activity activity, String key, String id, String name, String pic, String mark, String keepKey) {
+        startDirect(activity, key, id, name, pic, mark, null, "", null, null, false, null, keepKey);
+    }
+
     public static void startDirect(Activity activity, String key, String id, String name, String pic) {
         startDirect(activity, key, id, name, pic, null);
     }
@@ -1116,8 +1136,15 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
     private static void startDirect(Activity activity, String key, String id, String name, String pic, String mark,
             String playFlag, String playFlagKey, String playEpisodeName, String playEpisodeUrl,
             boolean resumeFromHistory, History resumeHistory) {
+        startDirect(activity, key, id, name, pic, mark, playFlag, playFlagKey, playEpisodeName, playEpisodeUrl, resumeFromHistory, resumeHistory, null);
+    }
+
+    static void startDirect(Activity activity, String key, String id, String name, String pic, String mark,
+            String playFlag, String playFlagKey, String playEpisodeName, String playEpisodeUrl,
+            boolean resumeFromHistory, History resumeHistory, String keepKey) {
         if (AudioActivity.startSite(activity, key, id, name, pic, mark)) return;
         Intent intent = new Intent(activity, VideoActivity.class);
+        if (keepKey != null) intent.putExtra(EXTRA_KEEP_KEY, keepKey);
         intent.putExtra("collect", false);
         intent.putExtra("mark", mark);
         intent.putExtra("name", name);
@@ -1160,8 +1187,13 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
     }
 
     public static void startDirectTmdb(Activity activity, String key, String id, String name, String pic, String mark, ArrayList<String> episodeTitles, TmdbItem item, Vod tmdbVod, Vod detailVod, String tmdbDetailCacheKey, String playFlag, String playFlagKey, String playEpisodeName, String playEpisodeUrl, int playSeasonNumber, int playEpisodeNumber, History resumeHistory) {
+        startDirectTmdb(activity, key, id, name, pic, mark, episodeTitles, item, tmdbVod, detailVod, tmdbDetailCacheKey, playFlag, playFlagKey, playEpisodeName, playEpisodeUrl, playSeasonNumber, playEpisodeNumber, resumeHistory, null);
+    }
+
+    static void startDirectTmdb(Activity activity, String key, String id, String name, String pic, String mark, ArrayList<String> episodeTitles, TmdbItem item, Vod tmdbVod, Vod detailVod, String tmdbDetailCacheKey, String playFlag, String playFlagKey, String playEpisodeName, String playEpisodeUrl, int playSeasonNumber, int playEpisodeNumber, History resumeHistory, String keepKey) {
         if (AudioActivity.startSite(activity, key, id, name, pic, mark)) return;
         Intent intent = new Intent(activity, VideoActivity.class);
+        if (keepKey != null) intent.putExtra(EXTRA_KEEP_KEY, keepKey);
         intent.putExtra("tmdbMode", item != null);
         intent.putExtra(EXTRA_TMDB_DETAIL_THEME, Setting.getTmdbDetailTheme());
         intent.putExtra("tmdbItem", item);
@@ -1416,6 +1448,10 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         return Objects.toString(getIntent().getStringExtra("id"), "");
     }
 
+    private String getKeepKey() {
+        return getIntent().getStringExtra(EXTRA_KEEP_KEY);
+    }
+
     private String getHistoryKey() {
         if (isOriginSession()) return mOrigin.historyKey();
         return getKey().concat(AppDatabase.SYMBOL).concat(getId()).concat(AppDatabase.SYMBOL) + VodConfig.getCid();
@@ -1439,7 +1475,6 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
                 ? com.fongmi.android.tv.ui.helper.TmdbUIAdapter.flagKey(flag, index)
                 : mTmdbUIAdapter == null ? "" : mTmdbUIAdapter.activeFlagKey(flag);
         mHistory.setSourceBindingKey(flagKey);
-        syncHistory();
     }
 
     private Flag resolveHistoryPlaybackFlag(List<Flag> flags) {
@@ -1616,7 +1651,7 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
      * 跨源聚合必须携带完整 TMDB 身份（mediaType + tmdbId），避免电影与剧集数字 ID 相同时串进度。
      */
     private TmdbItem getHistoryTmdbItem() {
-        if (!Setting.isHistoryAggregationEffective()) return null;
+        if (getKeepKey() == null && !Setting.isHistoryAggregationEffective()) return null;
         TmdbItem item = mTmdbUIAdapter == null ? null : mTmdbUIAdapter.getTmdbItem();
         if (item == null) item = getTmdbItem();
         return item;
@@ -1632,8 +1667,11 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         if (mHistory != null && mHistory.isCrossSourcePlayback()
                 && mHistory.getTmdbId() == matched.getTmdbId()
                 && TextUtils.equals(mHistory.getMediaType(), matched.getMediaType())) return false;
-        History resolved = History.findPlayback(getHistoryKey(), List.of(item.getName(), getName()), item.getFlags(), matched, currentSourceSeasonNumber(item));
-        if (resolved == null) return false;
+        History resolved = History.findPlayback(getHistoryKey(), List.of(item.getName(), getName()), item.getFlags(), matched, currentSourceSeasonNumber(item), getKeepKey());
+        if (resolved == null) {
+            if (mHistory != null && mHistory.isKeepPreview()) mHistory = createHistory(item);
+            return false;
+        }
         mHistory = resolved;
         return resolved.isCrossSourcePlayback();
     }
@@ -1669,6 +1707,7 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         mHistory.setVodRemarks(getHistoryEpisodeName(episode));
         mHistory.setEpisodeUrl(episode.getUrl());
         if (identity.getTmdbEpisode() != null) mHistory.setTmdbEpisodePosition(identity.playbackIdentity());
+        syncHistory();
     }
 
     /**
@@ -1815,7 +1854,9 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         super.onNewIntent(intent);
         String key = Objects.toString(intent.getStringExtra("key"), "");
         String id = Objects.toString(intent.getStringExtra("id"), "");
-        if (TextUtils.isEmpty(id) || (id.equals(oldId) && TextUtils.equals(key, oldKey) && TextUtils.isEmpty(intent.getStringExtra("playId")) && getPlayId().isEmpty())) return;
+        if (TextUtils.isEmpty(id) || (id.equals(oldId) && TextUtils.equals(key, oldKey)
+                && TextUtils.equals(getKeepKey(), intent.getStringExtra(EXTRA_KEEP_KEY))
+                && TextUtils.isEmpty(intent.getStringExtra("playId")) && getPlayId().isEmpty())) return;
         mPendingExplicitEpisodeHistoryMatch = false;
         invalidateVodRequests();
         resetMetadata();
@@ -1833,6 +1874,7 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         getIntent().removeExtra(EXTRA_TMDB_PLAY_EPISODE_URL);
         getIntent().removeExtra(EXTRA_TMDB_PLAY_SEASON_NUMBER);
         getIntent().removeExtra(EXTRA_TMDB_PLAY_EPISODE_NUMBER);
+        getIntent().removeExtra(EXTRA_KEEP_KEY);
         getIntent().removeExtra(EXTRA_RESUME_FROM_HISTORY);
         getIntent().removeExtra(EXTRA_RESUME_HISTORY_CID);
         getIntent().removeExtra(EXTRA_RESUME_HISTORY_KEY);
@@ -4127,6 +4169,8 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         mHistory.setVodRemarks(getHistoryEpisodeName(item));
         mHistory.setEpisodeUrl(item.getUrl());
         if (historyEpisode.getTmdbEpisode() != null) mHistory.setTmdbEpisodePosition(historyEpisode.playbackIdentity());
+        mHistory.markPlaybackStarted();
+        syncHistory();
         PlaybackEventCollector.get().updateHistory(mHistory);
     }
 
@@ -7341,14 +7385,15 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
             return false;
         }
         mHistory = resumeHistory == null
-                ? History.findPlayback(getHistoryKey(), List.of(item.getName(), getName()), item.getFlags(), tmdbItem, currentSourceSeasonNumber(item))
+                ? History.findPlayback(getHistoryKey(), List.of(item.getName(), getName()), item.getFlags(), tmdbItem, currentSourceSeasonNumber(item), getKeepKey())
                 : isOriginSession() ? resumeHistory : resumeHistory.forPlaybackKey(getHistoryKey(), VodConfig.getCid());
         mHistory = mHistory == null ? createHistory(item) : mHistory;
         if (!TextUtils.isEmpty(getWallPic())) mHistory.setWallPic(getWallPic());
         // 文件夹点选需保留旧集身份，交给显式选集链路判断是否重置进度。
-        if (getPlayId().isEmpty() && !TextUtils.isEmpty(getMark()) && findFolderPlaybackEpisode(item) == null) mHistory.setVodRemarks(getMark());
+        if (getKeepKey() == null && getPlayId().isEmpty() && !TextUtils.isEmpty(getMark()) && findFolderPlaybackEpisode(item) == null) mHistory.setVodRemarks(getMark());
         applyIntentPlaybackSelection(item);
-        if (resumeHistory == null && Setting.isIncognito() && mHistory.getKey().equals(getHistoryKey())) mHistory.delete();
+        if (resumeHistory == null && !mHistory.isKeepPreview() && Setting.isIncognito()
+                && mHistory.getKey().equals(getHistoryKey()) && History.find(mHistory.getCid(), getHistoryKey()) != null) mHistory.delete();
         setOpeningEndingText();
         // 如果历史记录中已有有效倍速，使用历史倍速；否则使用默认播放倍速
         float speed = getPlaybackSpeed();
@@ -7523,10 +7568,14 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
             mHistory.setDuration(C.TIME_UNSET);
         }
         setHistoryFlag(flag);
-        if (episode == null) return;
+        if (episode == null) {
+            syncHistory();
+            return;
+        }
         mHistory.setVodRemarks(getHistoryEpisodeName(historyEpisode));
         mHistory.setEpisodeUrl(episode.getUrl());
         if (historyEpisode.getTmdbEpisode() != null || !sameEpisode) mHistory.setTmdbEpisodePosition(historyEpisode.playbackIdentity());
+        syncHistory();
     }
 
     private Episode findFolderPlaybackEpisode(Vod item) {
@@ -7656,6 +7705,8 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         mHistory.setVodRemarks(getHistoryEpisodeName(item));
         mHistory.setEpisodeUrl(item.getUrl());
         if (historyEpisode.getTmdbEpisode() != null || !sameEpisode) mHistory.setTmdbEpisodePosition(historyEpisode.playbackIdentity());
+        mHistory.markPlaybackStarted();
+        syncHistory();
         PlaybackEventCollector.get().updateHistory(mHistory);
     }
 
@@ -7692,7 +7743,7 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         keep.setVodName(mHistory.getVodName());
         keep.setSiteName(getSite().getDisplayName());
         keep.setCreateTime(System.currentTimeMillis());
-        keep.save();
+        keep.saveWithProgress(mHistory);
     }
 
     private void updateKeep() {
@@ -7806,7 +7857,10 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
             if (mHistory != null) {
                 String nextKey = getHistoryKey();
                 keyChanged = !TextUtils.equals(mHistory.getKey(), nextKey);
-                if (keyChanged) mHistory.replace(nextKey);
+                if (keyChanged) {
+                    if (Setting.isIncognito() || mHistory.isKeepPreview()) mHistory.setKey(nextKey);
+                    else mHistory.replace(nextKey);
+                }
             }
         }
         boolean historyReloaded = !partial && reloadHistoryAfterTmdbMatch();
