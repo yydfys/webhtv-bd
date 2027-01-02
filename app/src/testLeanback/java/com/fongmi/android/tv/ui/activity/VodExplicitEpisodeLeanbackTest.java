@@ -70,6 +70,8 @@ public class VodExplicitEpisodeLeanbackTest {
                         "private void setEmpty(boolean finish)", "private void selectEpisode(Episode item, boolean scrollToEpisode)",
                         "private void selectEpisode(Episode item, boolean scrollToEpisode, boolean manualStart)",
                         "private void onRefresh(boolean savePrevious)",
+                        "private void onRefresh(boolean savePrevious, int retryKernel)",
+                        "private boolean isCurrentPlayerContentRequest(int requestId, int generation,",
                         "private void updateHistory(Episode item, boolean sampleCurrent)"))
                 .replace("// MARK", methods(video, "private boolean checkHistory(Vod item)").lines()
                         .filter(line -> line.contains("setVodRemarks")).findFirst().orElseThrow())
@@ -108,6 +110,15 @@ public class VodExplicitEpisodeLeanbackTest {
 
     @Test public void newIntentReopensSameVideoOnlyForExplicitSelectionOrSiteChange() throws Exception {
         assertEquals("0:1:target::2:::3::", scenario.invoke(null, "newIntent"));
+    }
+
+    @Test public void newIntentRetiresOnlyTheOldOwnerBeforeReplacingExtras() throws Exception {
+        assertEquals("site:1:1:1", scenario.invoke(null, "swap-owned"));
+        assertEquals(":0:0:0", scenario.invoke(null, "swap-other"));
+    }
+
+    @Test public void exitingRejectsLateRequestsBeforeFinish() throws Exception {
+        assertEquals("true:false", scenario.invoke(null, "exit"));
     }
 
     @Test public void reopeningTheSameVideoOutsideFavoritesClearsTheResumeToken() throws Exception {
@@ -187,6 +198,15 @@ public class VodExplicitEpisodeLeanbackTest {
                 void invalidateVodRequests() {} void saveHistory() {} void checkId() { requests++; }
                 static class R { static class string { static int error_episode_not_found = 1, play_ready = 2; } }
                 static class C { static long TIME_UNSET = -1; }
+                static class PlayerSetting { static final int NONE = -1; }
+                boolean retryMissingDetail() { return false; }
+                boolean ownsPlayback, exiting; String stoppedKey = "";
+                int resets, stops, clears, playerContentRequestId, playerContentGeneration;
+                boolean isOwner() { return ownsPlayback; }
+                boolean isFinishing() { return false; }
+                boolean isDestroyed() { return false; }
+                boolean isPlaybackExiting() { return exiting; }
+                boolean isCurrentPlayerContentContext(String key, String flag, String episode) { return true; }
                 static class View { static int GONE, VISIBLE; } static class RecyclerView { static int NO_POSITION = -1; }
                 static class Notify { static void show(String s) {} } static class SpiderDebug { static void log(Object... args) {} }
                 static class App { static void post(Object r, int delay) {} } Object mR4;
@@ -199,8 +219,10 @@ public class VodExplicitEpisodeLeanbackTest {
                 void cancel() {} void cancelKeySeek() {} int getPlayer() { return 0; } String getHistoryKey() { return "k"; }
                 String getEpisodePlayFlag(Flag f, Episode e) { return f.getFlag; }
                 Object takePrepared(Object... args) { return null; }
-                void stop() {} void stop(Object ctx) {} void clear() {} void reset() {} void setCallback(Object cb) {} void clearLyrics() {} void clearKaraokeState() {} void updateVideoCover() {}
-                void invalidateShortDramaQueue(String reason) {} void resetPlaybackOwnership() {} void cancelPlayerContent() {} void invalidatePlayerContent() {}
+                void stop() { stops++; stoppedKey = getKey(); }
+                void reset() { resets++; } void clear() { clears++; }
+                void stop(Object ctx) {} void setCallback(Object cb) {} void clearLyrics() {} void clearKaraokeState() {} void updateVideoCover() {}
+                void invalidateShortDramaQueue(String reason) {} void resetPlaybackOwnership() { ownsPlayback = false; } void cancelPlayerContent() {} void invalidatePlayerContent() {}
                 void setAudioStageVisible(boolean visible) {} void restoreImmersiveAudioRequest() {} void resetDetailForNewIntent() {}
                 void applyImmersiveAudioSelection(Object resolved) {} void setSelected(Flag f) {} void setSelectedPosition(int p) {} int indexOf(Flag f) { return 0; }
                 void notifyItemChanged(Object a, Object b) {} void setEpisodeAdapter(List<Episode> e, boolean scroll) {} void setQualityVisible(boolean v) {}
@@ -212,7 +234,7 @@ public class VodExplicitEpisodeLeanbackTest {
                 void syncHistory() {}
                 void setHistoryFlag(Flag f) { mHistory.setVodFlag(f.getFlag()); } String getHistoryEpisodeName(Episode e) { return e.getName(); }
                 long getPosition() { return mHistory.position; } long getDuration() { return mHistory.duration; } Episode findFolderPlaybackEpisode(Vod item) { return null; }
-                void getPlayer(Flag f, Episode e, Object prepared) { dispatches++; playing = e; updateHistory(e, false); }
+                void getPlayer(Flag f, Episode e, Object prepared, int retryKernel) { dispatches++; playing = e; updateHistory(e, false); }
                 void onItemClick(Flag f) { throw new AssertionError("seamless"); }
                 void reverseEpisode(boolean scroll) {} void startFlow() { throw new AssertionError("startFlow"); }
                 void showMissingEpisodeError(int res) { error=res; }
@@ -222,7 +244,7 @@ public class VodExplicitEpisodeLeanbackTest {
                 String getString(Object... args) { return ""; } void onRefresh() { onRefresh(true); }
                 boolean isFromCollect() { return true; } void finish() { throw new AssertionError("finish"); }
                 String getName() { return "film"; } void showEmpty() {} void checkSearch(boolean b) { throw new AssertionError("search"); }
-                Object service() { return null; } EpisodeHarness player() { return this; } void updatePlaybackHistoryPosition() {}
+                Object service() { return this; } EpisodeHarness player() { return this; } void updatePlaybackHistoryPosition() {}
                 void requestManualEpisodeStart() {}
                 static class PlaybackEventCollector { static PlaybackEventCollector get() { return new PlaybackEventCollector(); }
                     void onStop(Object player) {} void updateHistory(History history) {} }
@@ -230,6 +252,18 @@ public class VodExplicitEpisodeLeanbackTest {
                 public static String scenario(String mode) { return new EpisodeHarness().run(mode); }
                 String run(String mode) {
                     EpisodePositionCache.get().reset();
+                    if (mode.startsWith("swap-")) {
+                        ownsPlayback = mode.equals("swap-owned");
+                        intent.put("key", "site"); intent.put("id", "old");
+                        Intent next = new Intent(); next.put("key", "new"); next.put("id", "other");
+                        onNewIntent(next);
+                        return stoppedKey + ":" + resets + ":" + stops + ":" + clears;
+                    }
+                    if (mode.equals("exit")) {
+                        boolean before = isCurrentPlayerContentRequest(0, 0, "site", "line", "episode");
+                        exiting = true;
+                        return before + ":" + isCurrentPlayerContentRequest(0, 0, "site", "line", "episode");
+                    }
                     intent.put("id","video"); intent.put("key","site"); intent.put("mark","folder");
                     if (mode.equals("keep-route")) {
                         Intent next = new Intent(); next.put("id", "video"); next.put("key", "site");
