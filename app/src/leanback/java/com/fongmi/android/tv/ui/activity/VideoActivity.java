@@ -678,8 +678,12 @@ private boolean runtimeHasSourceBundle;
     private Result mAppliedPlayerResult;
     private boolean mPlaybackRequestActive;
     private boolean mPlaybackPlayerStarted;
-    // 本集是否已由播完/片尾自动切过集：防 ENDED 重复下发与片尾时钟每秒重复触发，READY 时复位。
+    // 本集是否已真正发出切集（moveEpisode 选中相邻集）后置位，READY 时复位；
+    // 切集被队列抢先消费但未真正发出时保持 false，ENDED 看门狗据此兜底。
     private boolean mAutoAdvanceFired;
+    // ENDED 看门狗：独立轮询引擎状态，不依赖 owner 门控的时钟/回调。
+    private long mEndedSinceMs;
+    private final Runnable mEndedWatchdog = this::pollEndedWatchdog;
     private long mStaleProgressSamplePosition = -1;
     // 用户主动点集（手动播放模式）时临时置位：让本次起播不受「点播自动播放」关闭影响。
     private boolean mExplicitPlaybackRequest;
@@ -3403,7 +3407,9 @@ private boolean runtimeHasSourceBundle;
     }
 
     private void fallbackVodEpisodeQueue(com.fongmi.android.tv.playback.vod.VodEpisodeQueue.Cutover cutover, boolean moved) {
-        if (isFinishing() || isDestroyed() || !isOwner() || player() == null || mViewModel == null
+        // 队列失败回退不能被 isOwner() 闸门吞掉（628 切内核同款例外）：
+        // 本页仍在前台就执行回退，否则切集机会被消费后停在末帧。
+        if (isFinishing() || isDestroyed() || isPlaybackExiting() || isRedirect() || player() == null || mViewModel == null
                 || !cutover.target().equals(logicalVodQueueTarget())) return;
         resetNextEpisodePreload();
         if (!moved) { onRefresh(); return; }
@@ -5146,6 +5152,7 @@ private boolean runtimeHasSourceBundle;
     @Override
     protected void onResume() {
         super.onResume();
+        startEndedWatchdog();
         if(isTmdbSourceEnabled() && mTmdbUIAdapter!=null)mTmdbUIAdapter.refreshManualEpisodeMatches();
         if (mIntroSkipPlayback.refreshSourceRules()) {
             if (!shouldLoadTmdbDetail()) requestDirectIntroSkipIdentityIfNeeded();
@@ -6337,6 +6344,7 @@ private boolean runtimeHasSourceBundle;
         Episode item = getAdjacentEpisode(next);
         if (item == null) return;
         if (!item.isSelected()) {
+            mAutoAdvanceFired = true;
             if (manualStart) onItemClick(item);
             else selectEpisode(item, true, false);
         } else if (notify) {
@@ -8172,7 +8180,6 @@ private boolean runtimeHasSourceBundle;
                     scheduleShortDramaEndedFallback();
                     break;
                 }
-                mAutoAdvanceFired = true;
                 boolean terminalFullscreen = isFullscreen() && !isInPictureInPictureMode() && !mAudioStageVisible
                         && mEpisodeAdapter.getItemCount() > 0 && !hasNextEpisode();
                 checkEnded(true);
@@ -8297,7 +8304,6 @@ private boolean runtimeHasSourceBundle;
                     && !player().isRepeatOne() && hasNextEpisode()
                     && !mShortDramaQueue.shouldSuppressLegacyAutoAdvance()
                     && mHistory.isEndingReached(player().getPosition(), player().getDuration())) {
-                mAutoAdvanceFired = true;
                 checkEnded(false);
             }
             return;
@@ -8320,7 +8326,6 @@ private boolean runtimeHasSourceBundle;
         if (mHistory.canSave() && mHistory.canSync()) syncHistory();
         if (applyAutoIntroSkip()) return;
         if (!mAutoAdvanceFired && mHistory.isEndingReached(position, duration)) {
-            mAutoAdvanceFired = true;
             checkEnded(false);
         }
     }
@@ -9965,6 +9970,56 @@ private boolean runtimeHasSourceBundle;
         return mHistory == null ? PlayerSetting.getDefaultSpeed() : mHistory.getPlaybackSpeed(PlayerSetting.getDefaultSpeed());
     }
 
+    private void startEndedWatchdog() {
+        mEndedSinceMs = 0;
+        App.post(mEndedWatchdog, 500);
+    }
+
+    private void stopEndedWatchdog() {
+        mEndedSinceMs = 0;
+        App.removeCallbacks(mEndedWatchdog);
+    }
+
+    /**
+     * 播完自动切集看门狗。630 修了 ENDED 下发，但切集在 onRefresh 之前还有
+     * 预加载队列抢先消费、explicit 请求残留、服务与页面互等多个静默返回点，
+     * 任一命中都停在最后一帧。这里独立轮询引擎状态（不依赖 owner 门控的
+     * 时钟与状态回调）：ENDED 持续约 1.5 秒、还有下一集且本集未真正发出
+     * 切集时，清掉队列残留并强制走手动同款普通切集，一次覆盖全部断点。
+     * READY 时顺带复位 mAutoAdvanceFired，复位不被 owner 闸挡。
+     */
+    private void pollEndedWatchdog() {
+        if (isFinishing() || isDestroyed()) return;
+        App.post(mEndedWatchdog, 500);
+        if (isPlaybackExiting() || isRedirect() || service() == null || player() == null
+                || player().isReleased() || player().isEmpty()) {
+            mEndedSinceMs = 0;
+            return;
+        }
+        int state = player().getPlaybackState();
+        if (state == Player.STATE_READY) mAutoAdvanceFired = false;
+        boolean ended = state == Player.STATE_ENDED && player().isVod() && !player().isLive()
+                && player().getPlayer() != null && player().getPlayer().getPlayWhenReady()
+                && !player().isRepeatOne() && hasNextEpisode()
+                && !mShortDramaQueue.shouldSuppressLegacyAutoAdvance() && !mAutoAdvanceFired;
+        if (!ended) {
+            mEndedSinceMs = 0;
+            return;
+        }
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (mEndedSinceMs == 0) {
+            mEndedSinceMs = now;
+            return;
+        }
+        if (now - mEndedSinceMs < 1_500) return;
+        mEndedSinceMs = 0;
+        // explicit 队列残留/预载过渡卡住时先清残留，再走手动同款切集；
+        // moveEpisode 选中相邻集时置 mAutoAdvanceFired，防重复切。
+        mVodEpisodeQueue.cancel();
+        if (showKaraokeResultIfNeeded(() -> moveEpisode(true, false, true))) return;
+        moveEpisode(true, false, true);
+    }
+
     private void checkEnded(boolean notify) {
         if (mVodEpisodeQueue.hasExplicitRequest()) return;
         if (advancePreparedNext(true)) return;
@@ -10875,6 +10930,7 @@ private boolean runtimeHasSourceBundle;
     }
     @Override
     protected void onPause() {
+        stopEndedWatchdog();
         introSkipUndo.dismiss();
         if (mKeyDown != null) mKeyDown.releaseSpeed();
         onSpeedEnd();
@@ -10884,6 +10940,7 @@ private boolean runtimeHasSourceBundle;
 
     @Override
     protected void onDestroy() {
+        stopEndedWatchdog();
         onSpeedEnd();
         closeMetadataSession();
         invalidateShortDramaQueue("destroy");
