@@ -147,6 +147,28 @@
     <string name="danmaku_rich_style_strength_static">静态</string>
     <string name="danmaku_rich_style_strength_local">局部微动</string>
     <string name="danmaku_rich_style_strength_enhanced">流光增强</string>
+    <string name="danmaku_rich_style_strength_prism">炫动幻彩</string>
+    <string name="danmaku_prism_random">随机特效</string>
+    <string name="danmaku_prism_effect_range">随机范围（%1$d/%2$d）</string>
+    <string name="danmaku_prism_effect_title">随机范围（至少选一项）</string>
+    <string name="danmaku_prism_select_all">全选</string>
+    <!-- Item index is the persisted prism effect bit. -->
+    <string-array name="danmaku_prism_effects">
+        <item>极光幻彩</item>
+        <item>星河追光</item>
+        <item>赛博电弧</item>
+        <item>烈焰爆燃</item>
+        <item>Q弹波浪</item>
+        <item>流星拖尾</item>
+        <item>水晶镭射</item>
+        <item>超能爆发</item>
+        <item>折扇开合</item>
+        <item>音浪节拍</item>
+        <item>泡泡上浮</item>
+        <item>星环绕字</item>
+    </string-array>
+    <string name="danmaku_rich_preview_headline">前方高能</string>
+    <string name="danmaku_rich_preview_reply">哈哈哈哈哈</string>
     <string name="danmaku_rich_style_ratio">带框比例</string>
     <string name="danmaku_auto">自动</string>
     <string name="danmaku_duration">滚动时间</string>
@@ -1844,6 +1866,9 @@
     <string name="error_play_mpv_hls_unsupported">MPV 播放此 HLS 失败，请手动切换播放器或更换线路</string>
     <string name="error_play_mpv_load_failed">MPV 加载媒体失败，请检查网络或更换线路</string>
     <string name="error_play_mpv_network_failed">MPV 网络加载失败，请检查网络、请求头或更换线路</string>
+    <string name="error_play_dv5_unsupported">当前播放器无法正确显示杜比视界 Profile 5，请切换至 MPV、选择 HDR10 或 SDR 片源，或使用外部播放器。</string>
+    <string name="play_dv5_heavy_drops">杜比视界播放持续掉帧，建议降低清晰度或改用 HDR10、SDR 片源。</string>
+    <string name="error_play_dv5_overload">当前设备播放杜比视界 Profile 5 持续掉帧、音画不同步。请选择较低清晰度、HDR10 或 SDR 片源，或使用外部播放器。</string>
     <string name="error_play_mpv_drm_unsupported">MPV 不支持此 DRM 保护媒体，请手动切换播放器或更换线路</string>
     <string name="error_play_mpv_unexpected_image">MPV 加载到了图片而不是视频，请更换线路</string>
     <string name="error_play_mpv_no_av">MPV 没有读取到可播放的音视频数据</string>
@@ -1868,6 +1893,10 @@
     <string name="error_play_ijk_unavailable">当前设备不可用 IJK 内核</string>
     <string name="error_play_ijk_unavailable_switch">当前设备不可用 IJK 内核，已切换到 %1$s</string>
     <string name="error_play_tvbus">错误代码：<xliff:g name="name">%s</xliff:g></string>
+    <string name="error_detail_no_episodes">当前来源没有可播放的剧集，请重试或换源</string>
+    <string name="error_detail_dns">片源域名解析失败，请重试或换源</string>
+    <string name="error_detail_request">片源详情加载失败，请重试或换源</string>
+    <string name="play_detail_recovering">正在查找其他可用来源…</string>
     <string name="error_detail">暂无播放数据</string>
     <string name="error_empty">这里什麽都没有 👀</string>
 
@@ -2424,7 +2453,7 @@
     <string name="dialog_omdb_api_key_label">可选。补充缺少的 IMDb、烂番茄和 Metacritic 评分。</string>
     <string name="dialog_omdb_api_key_hint">输入 OMDb API Key</string>
     <string name="dialog_omdb_api_key_tip">免费获取 API Key（每天1000次）: https://www.omdbapi.com/apikey.aspx</string>
-    <string name="dialog_mdblist_api_key_label">可选。获取多个平台的评分。</string>
+    <string name="dialog_mdblist_api_key_label">可选。获取作品资料、预告片和多平台评分。</string>
     <string name="dialog_mdblist_api_key_hint">输入 MDBList API Key</string>
     <string name="dialog_mdblist_api_key_tip">免费获取 API Key（每天1000次）: https://mdblist.com/preferences/</string>
     <string name="dialog_tmdb_enable_label">启用 TMDB 元数据增强</string>
@@ -3419,6 +3448,9 @@
     <string name="tmdb_episode_picker_count">%1$d集</string>
     <string name="tmdb_episode_picker_results">显示%1$d / %2$d集</string>
     <string name="tmdb_episode_picker_no_results">没有匹配的剧集，清除搜索后返回。</string>
+    <string name="jar_md5_mismatch_title">JAR 校验不匹配</string>
+    <string name="jar_md5_mismatch_message">这个 JAR 文件与配置声明的 MD5 不一致。\n\n配置值：%1$s\n实际值：%2$s\n\n该文件可以在应用内执行代码。确认信任来源后才可以加载。</string>
+    <string name="jar_md5_mismatch_load">仍要加载</string>
     <string name="vpn_mode_required">请先开启「自启动模式」或「手动模式」</string>
     <string name="vpn_kill_confirm_title">杀死 mihomo 进程</string>
     <string name="vpn_kill_confirm_message">确定要强制清理 mihomo 内核吗？将停掉本机代理，并杀掉残留的 mihomo 进程（例如更新安装后仍占着 7890 的旧进程）。</string>
