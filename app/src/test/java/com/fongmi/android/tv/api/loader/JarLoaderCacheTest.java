@@ -9,6 +9,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+import com.github.catvod.Proxy;
 import com.github.catvod.crawler.Spider;
 import com.github.catvod.crawler.SpiderNull;
 
@@ -100,6 +101,73 @@ public class JarLoaderCacheTest {
             fos.write(bytes);
         }
         return file;
+    }
+
+    private static final String LOCAL_JAR = "http://127.0.0.1:9979/file/Download/custom_spider.jar";
+
+    private File resolveWithGateway(String spec, File cached, JarLoader.JarDownloader downloader) {
+        int originalPort = Proxy.getPort();
+        try {
+            Proxy.set(9979);
+            return JarLoader.parseAndResolveHttpJar(spec, cached, System.currentTimeMillis(),
+                    u -> "", downloader, Runnable::run);
+        } finally {
+            Proxy.set(originalPort);
+        }
+    }
+
+    @Test
+    public void localGatewayDeletionDoesNotLoadFreshCache() throws Exception {
+        File cached = writeBytes(temp.newFile("spider.jar"), makeJarBytes("old"));
+
+        File resolved = resolveWithGateway(LOCAL_JAR, cached, (url, target) -> { throw new IOException("HTTP 404"); });
+
+        assertNull("Deleted local JAR must not resolve to the cached copy", resolved);
+    }
+
+    @Test
+    public void localGatewayReplacementLoadsNewBytesOnFirstReload() throws Exception {
+        File cached = writeBytes(temp.newFile("spider.jar"), makeStoredJarBytes("v1"));
+        assertTrue(cached.setReadOnly());
+        byte[] updated = makeStoredJarBytes("v2");
+
+        File resolved = resolveWithGateway(LOCAL_JAR, cached, (url, target) -> writeBytes(target, updated));
+
+        assertNotNull(resolved);
+        assertArrayEquals(updated, Files.readAllBytes(resolved.toPath()));
+    }
+
+    @Test
+    public void localGatewayCorruptReplacementCannotFallBackToStagedJar() throws Exception {
+        byte[] old = makeJarBytes("old");
+        File cached = writeBytes(temp.newFile("spider.jar"), old);
+        writeBytes(temp.newFile("spider.jar.next"), makeJarBytes("staged"));
+
+        File resolved = resolveWithGateway(LOCAL_JAR, cached, (url, target) -> writeBytes(target, new byte[8]));
+
+        assertNull(resolved);
+        assertArrayEquals(old, Files.readAllBytes(cached.toPath()));
+    }
+
+    @Test
+    public void localGatewayMustCheckPinAgainstSourceEvenWhenCacheMatches() throws Exception {
+        byte[] old = makeJarBytes("old");
+        File cached = writeBytes(temp.newFile("spider.jar"), old);
+        String pinned = LOCAL_JAR + ";md5;" + JarLoader.md5Hex(cached);
+
+        File resolved = resolveWithGateway(pinned, cached, (url, target) -> writeBytes(target, makeJarBytes("new")));
+
+        assertNull(resolved);
+        assertArrayEquals(old, Files.readAllBytes(cached.toPath()));
+    }
+
+    @Test
+    public void onlyActiveFileGatewayBypassesFreshHttpCache() throws Exception {
+        File cached = writeBytes(temp.newFile("spider.jar"), makeJarBytes("cached"));
+        for (String url : List.of("http://127.0.0.1:9978/file/spider.jar", "http://127.0.0.1:9979/assets/spider.jar",
+                "https://example.com/file/spider.jar")) {
+            assertEquals(url, cached, resolveWithGateway(url, cached, (u, target) -> { throw new IOException(); }));
+        }
     }
 
     @Test
@@ -471,6 +539,89 @@ public class JarLoaderCacheTest {
         );
         assertTrue(spec.md5Required());
         assertEquals(goodMd5, spec.expectedMd5());
+    }
+
+    @Test
+    public void mismatchedLocalJarPromptsAndLoadsOnlyAfterUserApproves() throws Exception {
+        byte[] goodJar = makeJarBytes("local-trusted-spider");
+        File localJar = writeBytes(new File(temp.getRoot(), "mismatched_local.jar"), goodJar);
+        String wrongMd5 = "0123456789abcdef0123456789abcdef";
+        List<File> loaded = new CopyOnWriteArrayList<>();
+        AtomicInteger prompts = new AtomicInteger();
+        AtomicBoolean allow = new AtomicBoolean(false);
+        JarLoader loader = new JarLoader() {
+            @Override protected File resolveLocalTargetFile(String jarUrl) { return localJar; }
+
+            @Override protected void loadResolvedFile(int clearEpoch, int recentEpoch, String key, File resolved) {
+                loaded.add(resolved);
+            }
+
+            @Override protected boolean confirmUntrustedJar(String jarUrl, String expectedMd5, String actualMd5) {
+                prompts.incrementAndGet();
+                return allow.get();
+            }
+        };
+        String spec = "file://" + localJar.getAbsolutePath() + ";md5;" + wrongMd5;
+
+        loader.parseJar("local_mismatch", spec);
+        assertTrue("Cancelled mismatch must not load", loaded.isEmpty());
+        assertEquals("A user prompt should be shown once for the rejected candidate", 1, prompts.get());
+
+        allow.set(true);
+        loader.parseJar("local_mismatch", spec);
+        assertTrue("Rejected decision is remembered until the loader is cleared", loaded.isEmpty());
+        assertEquals("Repeated parse must not prompt again", 1, prompts.get());
+
+        loader.clearNowAndReturnCleanup().run();
+        loader.parseJar("local_mismatch", spec);
+        assertEquals("Approved mismatch loads the requested file", List.of(localJar), loaded);
+        assertEquals("A new loader generation asks again", 2, prompts.get());
+    }
+
+    @Test
+    public void downloadedMismatchedJarPromptsAndPreservesCacheWhenCancelled() throws Exception {
+        byte[] oldJar = makeJarBytes("spider-old-good");
+        byte[] mismatchedJar = makeJarBytes("spider-downloaded-mismatch");
+        byte[] expectedJar = makeJarBytes("spider-expected");
+        File cached = writeBytes(new File(temp.getRoot(), "remote_mismatch.jar"), oldJar);
+        String expectedMd5 = JarLoader.md5Hex(writeBytes(new File(temp.getRoot(), "expected_ref.jar"), expectedJar));
+        AtomicInteger prompts = new AtomicInteger();
+        AtomicBoolean allow = new AtomicBoolean(false);
+        List<File> loaded = new CopyOnWriteArrayList<>();
+        JarLoader loader = new JarLoader() {
+            @Override protected File resolveHttpTargetFile(String jarUrl) { return cached; }
+
+            @Override protected File downloadJarFile(String url, File target) throws Exception {
+                return writeBytes(target, mismatchedJar);
+            }
+
+            @Override protected void loadResolvedFile(int clearEpoch, int recentEpoch, String key, File resolved) {
+                loaded.add(resolved);
+            }
+
+            @Override protected boolean confirmUntrustedJar(String jarUrl, String expectedMd5, String actualMd5) {
+                prompts.incrementAndGet();
+                return allow.get();
+            }
+        };
+        String spec = "https://example.com/remote_mismatch.jar;md5;" + expectedMd5;
+
+        loader.parseJar("remote_mismatch", spec);
+        assertTrue("Cancelled mismatch must not load", loaded.isEmpty());
+        assertEquals("A prompt should be shown for a downloaded mismatch", 1, prompts.get());
+        assertArrayEquals("Cancelled mismatch must preserve the previous cache", oldJar, Files.readAllBytes(cached.toPath()));
+
+        allow.set(true);
+        loader.parseJar("remote_mismatch", spec);
+        assertTrue("Rejected decision is remembered until the loader is cleared", loaded.isEmpty());
+        assertEquals("Repeated parse must not prompt again", 1, prompts.get());
+
+        loader.clearNowAndReturnCleanup().run();
+        loader.parseJar("remote_mismatch", spec);
+        assertEquals("Approved mismatch loads the downloaded archive", List.of(cached), loaded);
+        assertEquals("A new loader generation asks again", 2, prompts.get());
+        assertArrayEquals("Approved mismatch replaces the old cache with the user-approved bytes",
+                mismatchedJar, Files.readAllBytes(cached.toPath()));
     }
 
     @Test

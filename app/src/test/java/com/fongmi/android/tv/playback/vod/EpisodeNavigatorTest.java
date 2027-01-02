@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.playback.vod;
 
 import com.fongmi.android.tv.bean.Episode;
+import com.fongmi.android.tv.bean.TmdbEpisode;
 
 import org.junit.Test;
 
@@ -37,6 +38,48 @@ public class EpisodeNavigatorTest {
         generated.forEach(episode -> episode.setGeneratedLabel(true));
         assertSame(generated.get(1), EpisodeNavigator.relative(generated, 0, 1));
     }
+
+    @Test
+    public void shouldNavigateNumberedDriveFilesInBothDirectionsAndStopAtEnds() {
+        List<Episode> episodes = list(
+                "1 [1.08GB]  Dao.of.the.Bizarre.Immortal.2026.S01E01.2160p.WEB-DL.H.265.DDP2.0.mp4",
+                "2 [1.63GB]  Dao.of.the.Bizarre.Immortal.2026.S01E02.2160p.WEB-DL.H.265.DDP2.0.mp4",
+                "3 [1.64GB]  Dao.of.the.Bizarre.Immortal.2026.S01E03.2160p.WEB-DL.H.265.DDP2.0.mp4",
+                "4 [1.16GB]  Dao.of.the.Bizarre.Immortal.2026.S01E04.2160p.WEB-DL.H.265.DDP2.0.mp4",
+                "5 [1.34GB]  Dao.of.the.Bizarre.Immortal.2026.S01E05.2160p.WEB-DL.H.265.DDP2.0.mp4",
+                "6 [1.37GB]  Dao.of.the.Bizarre.Immortal.2026.S01E06.2160p.WEB-DL.H.265.DDP2.0.mp4");
+        for (int i = 0; i < episodes.size(); i++) {
+            episodes.get(i).setSelected(true);
+            assertSame(episodes.get(Math.max(0, i - 1)), VodPlaybackController.relativeEpisode(episodes, -1));
+            assertSame(episodes.get(Math.min(episodes.size() - 1, i + 1)), VodPlaybackController.relativeEpisode(episodes, 1));
+            episodes.get(i).setSelected(false);
+        }
+    }
+
+    @Test
+    public void shouldNavigateDriveVariantsWithoutCrossingQualityOrReleaseGroup() {
+        List<Episode> episodes = list("2 [1.63G] [ANi] Show.S01E02.2160p.mp4",
+                "3 [799M] [ANi] Show.S01E03.1080p.mp4", "4 [950MB] [Other] Show.S01E03.2160p.mp4",
+                "03[1.64GB] [ANi] Show.S01E03.2160p", "04 - [1.16GiB] [ANi] Show.S01E04.2160p.mp4");
+        assertSame(episodes.get(3), EpisodeNavigator.relative(episodes, 0, 1));
+        assertSame(episodes.get(0), EpisodeNavigator.relative(episodes, 3, -1));
+        assertSame(episodes.get(4), EpisodeNavigator.relative(episodes, 3, 1));
+        assertSame(episodes.get(1), EpisodeNavigator.relative(episodes, 1, 1));
+        Collections.reverse(episodes);
+        assertSame(episodes.get(4), EpisodeNavigator.relative(episodes, 1, 1));
+        assertSame(episodes.get(0), EpisodeNavigator.relative(episodes, 1, -1));
+    }
+
+    @Test
+    public void shouldKeepRepeatedDriveLabelsOnTheirOwnSeries() {
+        List<Episode> episodes = list("02 [1.1G] Show.S01E02.mp4",
+                "第03集 [1.64GB] Other.S01E03.mp4", "第03集 [1.64GB] Show.S01E03.mp4",
+                "04 [1.16G] Show.S01E04 第四集.mp4");
+        assertSame(episodes.get(2), EpisodeNavigator.relative(episodes, 0, 1));
+        assertSame(episodes.get(0), EpisodeNavigator.relative(episodes, 2, -1));
+        assertSame(episodes.get(3), EpisodeNavigator.relative(episodes, 2, 1));
+    }
+
 
     @Test
     public void shouldStopBeforeAnotherReleaseRestartsAtEpisodeOne() {
@@ -119,6 +162,74 @@ public class EpisodeNavigatorTest {
         Collections.reverse(episodes);
         assertSame(episodes.get(2), EpisodeNavigator.relative(episodes, 1, 1));
         assertSame(episodes.get(2), EpisodeNavigator.relative(episodes, 2, 1));
+    }
+
+    @Test
+    public void shouldPreferTheScrapedEpisodeOverTheRawNeighbour() {
+        List<Episode> episodes = list("Show.S01E05.2160p.H265.mp4", "Show.S01E06.2160p.H265.mp4",
+                "Show.S01E07.2160p.H264.mp4");
+        episodes.get(0).setMappedTmdbEpisode(tmdb(5));
+        episodes.get(2).setMappedTmdbEpisode(tmdb(6));
+        assertSame(episodes.get(2), EpisodeNavigator.relative(episodes, 0, 1));
+        assertSame(episodes.get(2), EpisodeNavigator.relative(episodes, 2, 1));
+        Collections.reverse(episodes);
+        assertSame(episodes.get(0), EpisodeNavigator.relative(episodes, 2, -1));
+    }
+
+    @Test
+    public void shouldPreferScrapedCoordinatesEvenWhenTheSourceHasOnlyOneRelease() {
+        List<Episode> episodes = list("01", "02", "03", "04");
+        episodes.get(0).setTmdbEpisode(tmdb(1));
+        episodes.get(1).setMappedTmdbEpisode(new TmdbEpisode(2, "", "", "", "", 0, 0, 0, 2));
+        episodes.get(2).setMappedTmdbEpisode(tmdb(2));
+        assertSame(episodes.get(2), EpisodeNavigator.relative(episodes, 0, 1));
+        assertSame(episodes.get(3), EpisodeNavigator.relative(episodes, 0, 2));
+        assertSame(episodes.get(0), EpisodeNavigator.relative(episodes, 2, -1));
+    }
+
+    @Test
+    public void shouldKeepAnExactReleaseWhenTheScrapedEpisodeHasTwoVersions() {
+        List<Episode> episodes = list("Show.S01E05.2160p.H265.mp4", "Show.S01E06.2160p.H264.mp4",
+                "Show.S01E06.2160p.H265.mp4");
+        episodes.get(0).setTmdbEpisode(tmdb(5));
+        episodes.get(1).setTmdbEpisode(tmdb(6));
+        episodes.get(2).setTmdbEpisode(tmdb(6));
+        assertSame(episodes.get(2), EpisodeNavigator.relative(episodes, 0, 1));
+    }
+
+    @Test
+    public void shouldUseTheRawLineIfTheCurrentScrapedEpisodeHasNoMatch() {
+        List<Episode> episodes = list("Show.S01E05.2160p.H265.mp4", "Show.S01E06.2160p.H264.mp4");
+        episodes.get(0).setTmdbEpisode(tmdb(5));
+        assertSame(episodes.get(1), EpisodeNavigator.relative(episodes, 0, 1));
+    }
+
+    @Test
+    public void shouldFollowTheOriginalLineWhenTheNextFileChangesCodec() {
+        List<Episode> episodes = list(
+                "5 [7.85GB]  Whispers.of.Time.2026.S01E05.2160p.WEB-DL.50fps.H.265.AAC.mp4",
+                "6 [5.21GB]  Whispers.of.Time.2026.S01E06.2160p.WEB-DL.H.264.AAC.mp4");
+        assertSame(episodes.get(1), EpisodeNavigator.relative(episodes, 0, 1));
+        assertSame(episodes.get(1), EpisodeNavigator.relative(episodes, 1, 1));
+        Collections.reverse(episodes);
+        assertSame(episodes.get(0), EpisodeNavigator.relative(episodes, 1, -1));
+    }
+
+    @Test
+    public void shouldNotUseTheOriginalNeighbourIfTheCodecTracksOverlap() {
+        List<Episode> episodes = list("Show.S01E04.2160p.H264.mp4", "Show.S01E04.2160p.H265.mp4",
+                "Show.S01E05.2160p.H265.mp4", "Show.S01E06.2160p.H264.mp4");
+        assertSame(episodes.get(2), EpisodeNavigator.relative(episodes, 2, 1));
+    }
+
+    @Test
+    public void shouldNotUseTheOriginalNeighbourAcrossASeasonOrEpisodeGap() {
+        List<Episode> seasons = list("Show.S01E05.2160p.H265.mp4", "Show.S02E06.2160p.H264.mp4");
+        assertSame(seasons.get(0), EpisodeNavigator.relative(seasons, 0, 1));
+        List<Episode> gap = list("Show.S01E05.2160p.H265.mp4", "Show.S01E07.2160p.H264.mp4");
+        assertSame(gap.get(0), EpisodeNavigator.relative(gap, 0, 1));
+        List<Episode> quality = list("Show.S01E05.2160p.H265.mp4", "Show.S01E06.1080p.H264.mp4");
+        assertSame(quality.get(0), EpisodeNavigator.relative(quality, 0, 1));
     }
 
     @Test
@@ -206,6 +317,10 @@ public class EpisodeNavigatorTest {
     public void shouldStopOnConflictingReleaseOrderRatherThanGuessing() {
         List<Episode> episodes = list(ani(2), ani(1), toaru(1), ani(3));
         assertSame(episodes.get(0), EpisodeNavigator.relative(episodes, 0, 1));
+    }
+
+    private TmdbEpisode tmdb(int number) {
+        return new TmdbEpisode(number, "", "", "", "", 0, 0);
     }
 
     private List<Episode> list(String... names) {

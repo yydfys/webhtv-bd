@@ -150,6 +150,28 @@
     <string name="danmaku_rich_style_strength_static">Static</string>
     <string name="danmaku_rich_style_strength_local">Local motion</string>
     <string name="danmaku_rich_style_strength_enhanced">Enhanced</string>
+    <string name="danmaku_rich_style_strength_prism">Prism</string>
+    <string name="danmaku_prism_random">Random effects</string>
+    <string name="danmaku_prism_effect_range">Selected effects (%1$d/%2$d)</string>
+    <string name="danmaku_prism_effect_title">Select one or more effects</string>
+    <string name="danmaku_prism_select_all">Select all</string>
+    <!-- Item index is the persisted prism effect bit. -->
+    <string-array name="danmaku_prism_effects">
+        <item>Aurora glow</item>
+        <item>Galaxy chase</item>
+        <item>Cyber arc</item>
+        <item>Flame burst</item>
+        <item>Bouncy waves</item>
+        <item>Meteor trail</item>
+        <item>Crystal laser</item>
+        <item>Power surge</item>
+        <item>Folding fan</item>
+        <item>Soundwave beat</item>
+        <item>Rising bubbles</item>
+        <item>Orbiting rings</item>
+    </string-array>
+    <string name="danmaku_rich_preview_headline">Get ready!</string>
+    <string name="danmaku_rich_preview_reply">Hahaha</string>
     <string name="danmaku_rich_style_ratio">Framed ratio</string>
     <string name="danmaku_auto">Auto</string>
     <string name="danmaku_duration">Scroll duration</string>
@@ -1866,6 +1888,9 @@
     <string name="error_play_mpv_hls_unsupported">MPV failed to play this HLS stream. Switch player manually or choose another line.</string>
     <string name="error_play_mpv_load_failed">MPV failed to load media. Check the network or choose another line.</string>
     <string name="error_play_mpv_network_failed">MPV network loading failed. Check the network, headers, or choose another line.</string>
+    <string name="error_play_dv5_unsupported">This player cannot display Dolby Vision Profile 5 correctly. Try MPV, an HDR10 or SDR source, or an external player.</string>
+    <string name="play_dv5_heavy_drops">Dolby Vision playback is dropping many frames. Try a lower resolution or an HDR10 or SDR source.</string>
+    <string name="error_play_dv5_overload">This device cannot keep Dolby Vision Profile 5 in sync. Try a lower resolution, an HDR10 or SDR source, or an external player.</string>
     <string name="error_play_mpv_drm_unsupported">MPV does not support this DRM protected media. Switch player manually or choose another line.</string>
     <string name="error_play_mpv_unexpected_image">MPV loaded an image instead of video. Choose another line.</string>
     <string name="error_play_mpv_no_av">MPV did not find playable audio or video data.</string>
@@ -1890,6 +1915,10 @@
     <string name="error_play_ijk_unavailable">IJK is unavailable on this device</string>
     <string name="error_play_ijk_unavailable_switch">IJK is unavailable on this device, switched to %1$s</string>
     <string name="error_play_tvbus">Error code: <xliff:g name="name">%s</xliff:g></string>
+    <string name="error_detail_no_episodes">No episodes are available from this source. Retry or change source.</string>
+    <string name="error_detail_dns">The source address could not be resolved. Retry or change source.</string>
+    <string name="error_detail_request">Could not load details from this source. Retry or change source.</string>
+    <string name="play_detail_recovering">Looking for another source…</string>
     <string name="error_detail">No play data</string>
     <string name="error_empty">Nothing here 👀</string>
 
@@ -2446,7 +2475,7 @@
     <string name="dialog_omdb_api_key_label">Optional. Adds missing IMDb, Rotten Tomatoes and Metacritic ratings.</string>
     <string name="dialog_omdb_api_key_hint">Enter OMDb API Key</string>
     <string name="dialog_omdb_api_key_tip">Get free API Key (1000/day): https://www.omdbapi.com/apikey.aspx</string>
-    <string name="dialog_mdblist_api_key_label">Optional. Fetches ratings from multiple platforms.</string>
+    <string name="dialog_mdblist_api_key_label">Optional. Fetches title details, trailers and ratings from multiple platforms.</string>
     <string name="dialog_mdblist_api_key_hint">Enter MDBList API Key</string>
     <string name="dialog_mdblist_api_key_tip">Get free API Key (1000/day): https://mdblist.com/preferences/</string>
     <string name="dialog_tmdb_enable_label">Enable TMDB metadata</string>
@@ -3393,4 +3422,7 @@
     <string name="tmdb_episode_picker_count">%1$d episodes</string>
     <string name="tmdb_episode_picker_results">%1$d of %2$d episodes</string>
     <string name="tmdb_episode_picker_no_results">No matching episodes. Clear search to return.</string>
+    <string name="jar_md5_mismatch_title">JAR verification failed</string>
+    <string name="jar_md5_mismatch_message">The JAR file does not match the MD5 declared in the configuration.\n\nExpected: %1$s\nActual: %2$s\n\nThe file can run code in the app. Load it only if you trust its source.</string>
+    <string name="jar_md5_mismatch_load">Load anyway</string>
 </resources>
